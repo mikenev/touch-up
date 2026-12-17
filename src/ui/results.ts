@@ -6,10 +6,10 @@ import type { GameState } from '../game';
 import { dailyScore } from '../game';
 import { getPigment } from '../mix';
 import { renderPainting } from '../render';
-import { THEME_NAMES } from '../daily';
+import { THEME_NAMES, localDateString } from '../daily';
 import { rankFor, visibilityOf } from '../scoring';
 import { copyText, shareText } from '../share';
-import { averageScore, currentStreak, type Meta } from '../meta';
+import { averageScore, currentStreak, histogramBucket, type CompletedDaily, type Meta } from '../meta';
 
 export interface ResultsOptions {
   isPractice: boolean;
@@ -60,12 +60,14 @@ export function buildSlider(game: GameState): HTMLElement {
   const tagR = el('span', 'ba-tag ba-tag-right', 'After');
   wrap.append(canvas, handle, tagL, tagR);
 
+  const afterImage = new ImageData(after as Uint8ClampedArray<ArrayBuffer>, p.width, p.height);
+  const beforeImage = new ImageData(before as Uint8ClampedArray<ArrayBuffer>, p.width, p.height);
   let pos = 50; // percent from the left; left of the divider is "before"
   const draw = () => {
-    ctx.putImageData(new ImageData(after as Uint8ClampedArray<ArrayBuffer>, p.width, p.height), 0, 0);
+    ctx.putImageData(afterImage, 0, 0);
     const x = Math.round((pos / 100) * p.width);
     if (x > 0) {
-      ctx.putImageData(new ImageData(before as Uint8ClampedArray<ArrayBuffer>, p.width, p.height), 0, 0, 0, 0, x, p.height);
+      ctx.putImageData(beforeImage, 0, 0, 0, 0, x, p.height);
     }
     ctx.fillStyle = '#fffdf8';
     ctx.fillRect(Math.max(0, x - 2), 0, 4, p.height);
@@ -75,13 +77,16 @@ export function buildSlider(game: GameState): HTMLElement {
   };
   const setFromClientX = (clientX: number) => {
     const r = canvas.getBoundingClientRect();
+    if (r.width <= 0) return;
     pos = Math.min(100, Math.max(0, ((clientX - r.left) / r.width) * 100));
     draw();
   };
-  let dragging = false;
+  let activePointer: number | null = null;
   wrap.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    if (activePointer !== null) return; // ignore extra fingers
     e.preventDefault();
-    dragging = true;
+    activePointer = e.pointerId;
     try {
       wrap.setPointerCapture(e.pointerId);
     } catch {
@@ -91,13 +96,14 @@ export function buildSlider(game: GameState): HTMLElement {
     setFromClientX(e.clientX);
   });
   wrap.addEventListener('pointermove', (e) => {
-    if (dragging) setFromClientX(e.clientX);
+    if (activePointer === e.pointerId) setFromClientX(e.clientX);
   });
   for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) {
-    wrap.addEventListener(ev, () => {
-      dragging = false;
+    wrap.addEventListener(ev, (e) => {
+      if (activePointer === (e as PointerEvent).pointerId) activePointer = null;
     });
   }
+  wrap.addEventListener('contextmenu', (e) => e.preventDefault());
   handle.addEventListener('keydown', (e) => {
     if (e.key === 'ArrowLeft') pos = Math.max(0, pos - 5);
     else if (e.key === 'ArrowRight') pos = Math.min(100, pos + 5);
@@ -161,7 +167,8 @@ export function renderResults(root: HTMLElement, game: GameState, opts: ResultsO
   root.append(bd);
 
   // Share
-  const text = shareText({ date: opts.isPractice ? undefined : opts.date, score, patchScores });
+  const nudgesUsed = opts.isPractice ? 0 : (opts.meta?.dailies[opts.date]?.nudges ?? 0);
+  const text = shareText({ date: opts.isPractice ? undefined : opts.date, score, patchScores, nudgesUsed });
   const share = el('div', 'share');
   const shareBtn = el('button', 'btn btn-primary', 'Share');
   shareBtn.type = 'button';
@@ -196,7 +203,7 @@ export function renderResults(root: HTMLElement, game: GameState, opts: ResultsO
     };
     grid.append(
       item('Played', String(st.gamesPlayed)),
-      item('Streak', String(currentStreak(st, opts.date))),
+      item('Streak', String(currentStreak(st, streakReferenceDate(opts.date)))),
       item('Best streak', String(st.bestStreak)),
       item('Average', averageScore(st).toFixed(1) + '%'),
     );
@@ -208,13 +215,13 @@ export function renderResults(root: HTMLElement, game: GameState, opts: ResultsO
       const col = el('div', 'hist-col');
       const bar = el('div', 'hist-bar');
       bar.style.height = Math.round((n / max) * 48) + 2 + 'px';
-      if (Math.min(9, Math.floor(score / 10)) === i) bar.classList.add('today');
+      if (histogramBucket(score) === i) bar.classList.add('today');
       col.append(el('span', 'hist-n', n > 0 ? String(n) : ''), bar, el('span', 'hist-label', String(i * 10)));
       hist.append(col);
     });
     box.append(hist);
     root.append(box);
-    root.append(el('p', 'results-note', 'Today’s painting is locked. Come back tomorrow for a new one.'));
+    root.append(el('p', 'results-note', lockedNote(opts.date)));
   }
 
   const buttons = el('div', 'results-actions');
@@ -231,5 +238,99 @@ export function renderResults(root: HTMLElement, game: GameState, opts: ResultsO
     pr.addEventListener('click', opts.onPlayPractice);
     buttons.append(pr);
   }
+  root.append(buttons);
+}
+
+/** "Today" for the streak: the real local date, or a later ?date used for testing. */
+function streakReferenceDate(date: string): string {
+  const today = localDateString();
+  return date > today ? date : today;
+}
+
+function lockedNote(date: string): string {
+  return date === localDateString()
+    ? 'Today’s painting is locked. Come back tomorrow for a new one.'
+    : 'This daily (' + date + ') is locked.';
+}
+
+function statsBlock(meta: Meta, date: string, score: number | null): HTMLElement {
+  const st = meta.stats;
+  const box = el('div', 'stats');
+  box.append(el('h3', undefined, 'Your stats'));
+  const grid = el('div', 'stats-grid');
+  const item = (label: string, value: string) => {
+    const d = el('div', 'stat');
+    d.append(el('div', 'stat-value', value), el('div', 'stat-label', label));
+    return d;
+  };
+  grid.append(
+    item('Played', String(st.gamesPlayed)),
+    item('Streak', String(currentStreak(st, streakReferenceDate(date)))),
+    item('Best streak', String(st.bestStreak)),
+    item('Average', averageScore(st).toFixed(1) + '%'),
+  );
+  box.append(grid);
+  const hist = el('div', 'histogram');
+  hist.setAttribute('aria-label', 'Score histogram');
+  const max = Math.max(1, ...st.histogram);
+  st.histogram.forEach((n, i) => {
+    const col = el('div', 'hist-col');
+    const bar = el('div', 'hist-bar');
+    bar.style.height = Math.round((n / max) * 48) + 2 + 'px';
+    if (score !== null && histogramBucket(score) === i) bar.classList.add('today');
+    col.append(el('span', 'hist-n', n > 0 ? String(n) : ''), bar, el('span', 'hist-label', String(i * 10)));
+    hist.append(col);
+  });
+  box.append(hist);
+  return box;
+}
+
+/**
+ * Locked Results for a completed daily whose applied patches can't be restored
+ * (day save missing and no stored patches). Shows the recorded score, rank,
+ * per-patch scores, share text and stats, without the slider or mix swatches.
+ */
+export function renderLockedSummary(root: HTMLElement, date: string, meta: Meta, onPlayPractice: () => void): void {
+  root.replaceChildren();
+  root.className = 'complete results results-locked';
+  const rec: CompletedDaily | undefined = meta.dailies[date];
+  const score = rec ? rec.score : 0;
+  const head = el('div', 'results-head');
+  head.append(el('h2', undefined, 'Results · ' + date));
+  head.append(el('div', 'results-score complete-score', score.toFixed(1) + '%'));
+  head.append(el('div', 'results-rank', rankFor(score)));
+  root.append(head);
+  if (rec) {
+    const table = el('table', 'breakdown');
+    const hr = el('tr');
+    for (const h of ['Patch', 'Score']) hr.append(el('th', undefined, h));
+    table.append(hr);
+    rec.patchScores.forEach((s, i) => {
+      const tr = el('tr', 'complete-row');
+      tr.append(el('td', undefined, String(i + 1)), el('td', 'patch-score', s.toFixed(1) + '%'));
+      table.append(tr);
+    });
+    root.append(table);
+    const text = shareText({ date, score, patchScores: rec.patchScores, nudgesUsed: rec.nudges });
+    const share = el('div', 'share');
+    const shareBtn = el('button', 'btn btn-primary', 'Share');
+    shareBtn.type = 'button';
+    shareBtn.id = 'share';
+    const status = el('span', 'share-status');
+    status.setAttribute('role', 'status');
+    shareBtn.addEventListener('click', async () => {
+      status.textContent = (await copyText(text)) ? 'Copied!' : 'Copy failed. Select the text below to copy it.';
+    });
+    share.append(shareBtn, status, el('pre', 'share-text', text));
+    root.append(share);
+  }
+  root.append(statsBlock(meta, date, rec ? score : null));
+  root.append(el('p', 'results-note', lockedNote(date) + ' The patch details from this play are no longer stored.'));
+  const pr = el('button', 'btn', 'Practice');
+  pr.type = 'button';
+  pr.id = 'go-practice';
+  pr.addEventListener('click', onPlayPractice);
+  const buttons = el('div', 'results-actions');
+  buttons.append(pr);
   root.append(buttons);
 }

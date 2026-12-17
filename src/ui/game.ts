@@ -7,8 +7,8 @@ import { patchEdge, renderPainting } from '../render';
 import { THEME_NAMES, isValidDateString, localDateString, practiceSeed } from '../daily';
 import { getPigment, MAX_DABS, mixSrgb } from '../mix';
 import { srgbToHex } from '../color';
-import { srgbToLab, type Lab } from '../color';
-import { totalDabs, type Dab } from '../mix';
+import { linearRgbToLab, type Lab } from '../color';
+import { mixLinear, totalDabs, type Dab } from '../mix';
 import { scorePatch } from '../scoring';
 import {
   addDab, appliedCount, applyMix, clearDabs, createGame, dailyScore, dayPalette, isComplete,
@@ -16,8 +16,8 @@ import {
 } from '../game';
 import { rankFor } from '../scoring';
 import { restoreGame, saveGame, saveKey } from '../save';
-import { isDailyLocked, loadMeta, recordDaily, saveMeta } from '../meta';
-import { renderResults } from './results';
+import { isDailyLocked, loadMeta, recordDaily, saveMeta, type Meta } from '../meta';
+import { renderResults, renderLockedSummary } from './results';
 
 const app = document.getElementById('app')!;
 const params = new URLSearchParams(location.search);
@@ -45,6 +45,22 @@ let painting: Painting = isPractice ? generatePractice(practiceId, patchCount) :
 let game: GameState = createGame(painting);
 const storageKey = isPractice ? saveKey('practice', practiceId + ':' + patchCount) : saveKey('daily', date);
 restoreGame(game, storageKey);
+if (isPractice) prunePracticeSaves();
+
+/** Keeps only the current practice save, so unlimited practice doesn't fill localStorage. */
+function prunePracticeSaves(): void {
+  try {
+    const prefix = saveKey('practice', '');
+    const stale: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(prefix) && k !== storageKey) stale.push(k);
+    }
+    for (const k of stale) localStorage.removeItem(k);
+  } catch {
+    // ignore
+  }
+}
 if (!isPractice) rebuildLockedDaily();
 if (game.applied[game.selected] !== null) {
   const next = game.applied.findIndex((a) => a === null);
@@ -65,11 +81,11 @@ function rebuildLockedDaily(): void {
   for (let i = 0; i < rec.applied.length; i++) {
     const a = rec.applied[i];
     const entries = Object.entries(a.mix);
-    if (!entries.every(([id, n]) => typeof id === 'string' && Number.isInteger(n) && (n as number) > 0)) return;
+    if (entries.length === 0 || !entries.every(([id, n]) => typeof id === 'string' && Number.isInteger(n) && (n as number) > 0)) return;
     const dabs: Dab[] = entries.map(([pigment, count]) => ({ pigment, count: count as number }));
     const patch = painting.patches[i];
     try {
-      const result = scorePatch(srgbToLab(mixSrgb(dabs)), patch.target.lab as Lab, totalDabs(dabs), patch.target.dabs);
+      const result = scorePatch(linearRgbToLab(mixLinear(dabs)), patch.target.lab as Lab, totalDabs(dabs), patch.target.dabs);
       rebuilt.push({ mix: { ...a.mix }, hex: srgbToHex(mixSrgb(dabs)), result });
     } catch {
       return;
@@ -271,10 +287,10 @@ function updateResult(): void {
 }
 
 /** Records a finished daily once (stats, streak, achievements, lock). */
-function recordIfDailyComplete(): void {
-  if (isPractice || !isComplete(game)) return;
+function recordIfDailyComplete(): Meta | null {
+  if (isPractice || !isComplete(game)) return null;
   const meta = loadMeta();
-  if (isDailyLocked(meta, date)) return;
+  if (isDailyLocked(meta, date)) return meta;
   const score = dailyScore(game)!;
   recordDaily(meta, {
     date,
@@ -288,6 +304,7 @@ function recordIfDailyComplete(): void {
     applied: game.applied.map((a) => ({ mix: { ...a!.mix }, hex: a!.hex, result: { ...a!.result } })),
   });
   saveMeta(meta);
+  return meta;
 }
 
 function newPractice(): void {
@@ -296,9 +313,14 @@ function newPractice(): void {
 
 let resultsShown = false;
 
-/** Results replace the play layout once the painting is complete (and on reload of a finished daily: the lock). */
+/**
+ * Results replace the play layout once the painting is complete (and on reload
+ * of a finished daily: the lock). A daily recorded as completed stays locked
+ * even if its applied patches cannot be restored.
+ */
 function updateComplete(): void {
-  const done = isComplete(game);
+  const locked = !isPractice && isDailyLocked(loadMeta(), date);
+  const done = isComplete(game) || locked;
   complete.hidden = !done;
   layout.hidden = done;
   hint.hidden = done;
@@ -309,11 +331,16 @@ function updateComplete(): void {
   }
   if (resultsShown) return;
   resultsShown = true;
-  recordIfDailyComplete();
+  const recorded = recordIfDailyComplete();
+  if (!isComplete(game)) {
+    renderLockedSummary(complete, date, loadMeta(), newPractice);
+    if (initialPaintDone) window.scrollTo(0, 0);
+    return;
+  }
   renderResults(complete, game, {
     isPractice,
     date,
-    meta: isPractice ? null : loadMeta(),
+    meta: isPractice ? null : (recorded ?? loadMeta()),
     onPracticeAgain: newPractice,
     onPlayPractice: newPractice,
   });
@@ -498,6 +525,8 @@ stage.addEventListener('contextmenu', (e) => e.preventDefault());
 let spaceHeld = false;
 window.addEventListener('keydown', (e) => {
   if (e.altKey) return;
+  // On the Results screen the play keys do nothing (Space scrolls normally).
+  if (!complete.hidden) return;
   const key = e.key;
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && key.toLowerCase() === 'z') {
     e.preventDefault();

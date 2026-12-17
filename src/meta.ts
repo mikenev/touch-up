@@ -4,7 +4,7 @@
  * daily lock). One versioned document; empty, corrupt or older data is
  * migrated or replaced with defaults.
  */
-import { addDays } from './daily';
+import { addDays, isValidDateString } from './daily';
 import type { StorageLike } from './save';
 
 export const META_VERSION = 1;
@@ -65,9 +65,15 @@ export function emptyMeta(): Meta {
 }
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-const isDate = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
+const isDate = (v: unknown): v is string => typeof v === 'string' && isValidDateString(v);
+const inRange = (v: unknown): v is number => isNum(v) && v >= 0 && v <= 100;
+const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
 
 /** Parses stored meta, migrating older versions and repairing bad fields. */
+function structuredCloneSafe<T>(v: T): T {
+  return JSON.parse(JSON.stringify(v)) as T;
+}
+
 export function parseMeta(raw: string | null): Meta {
   const meta = emptyMeta();
   if (!raw) return meta;
@@ -80,12 +86,13 @@ export function parseMeta(raw: string | null): Meta {
   if (!data || typeof data !== 'object') return meta;
   const d = data as Record<string, unknown>;
   // Version 0 (unversioned) had the same shape; future versions fall back to defaults.
-  const version = isNum(d.version) ? d.version : 0;
-  if (version > META_VERSION) return meta;
+  const version = d.version === undefined ? 0 : d.version;
+  if (!isNum(version) || !Number.isInteger(version) || version < 0 || version > META_VERSION) return meta;
   const st = (d.stats && typeof d.stats === 'object' ? d.stats : {}) as Record<string, unknown>;
   if (isNum(st.gamesPlayed) && st.gamesPlayed >= 0) meta.stats.gamesPlayed = Math.floor(st.gamesPlayed);
   if (isNum(st.streak) && st.streak >= 0) meta.stats.streak = Math.floor(st.streak);
   if (isNum(st.bestStreak) && st.bestStreak >= 0) meta.stats.bestStreak = Math.floor(st.bestStreak);
+  meta.stats.bestStreak = Math.max(meta.stats.bestStreak, meta.stats.streak);
   if (isNum(st.scoreSum) && st.scoreSum >= 0) meta.stats.scoreSum = st.scoreSum;
   if (Array.isArray(st.histogram) && st.histogram.length === 10 && st.histogram.every((n) => isNum(n) && n >= 0)) {
     meta.stats.histogram = st.histogram.map((n) => Math.floor(n as number));
@@ -94,27 +101,28 @@ export function parseMeta(raw: string | null): Meta {
   if (d.achievements && typeof d.achievements === 'object') {
     for (const a of ACHIEVEMENTS) {
       const v = (d.achievements as Record<string, unknown>)[a.id];
-      if (typeof v === 'string') meta.achievements[a.id] = v;
+      if (isDate(v)) meta.achievements[a.id] = v;
     }
   }
   if (d.dailies && typeof d.dailies === 'object') {
     for (const [date, v] of Object.entries(d.dailies as Record<string, unknown>)) {
-      if (!isDate(date) || !v || typeof v !== 'object') continue;
-      const c = v as Record<string, unknown>;
-      if (!isNum(c.score) || !Array.isArray(c.patchScores) || !c.patchScores.every(isNum)) continue;
+      if (!isDate(date) || !isObj(v)) continue;
+      const c = v;
+      if (!inRange(c.score) || !Array.isArray(c.patchScores) || c.patchScores.length === 0 || !c.patchScores.every(inRange)) continue;
       meta.dailies[date] = {
         score: c.score,
         patchScores: c.patchScores as number[],
-        nudges: isNum(c.nudges) ? c.nudges : 0,
+        nudges: isNum(c.nudges) && c.nudges >= 0 ? Math.floor(c.nudges) : 0,
         rank: typeof c.rank === 'string' ? c.rank : '',
       };
-      if (Array.isArray(c.applied)) {
+      if (Array.isArray(c.applied) && c.applied.length === c.patchScores.length) {
         const ok = c.applied.every((a: unknown) => {
-          if (!a || typeof a !== 'object') return false;
-          const x = a as Record<string, unknown>;
-          return typeof x.hex === 'string' && !!x.mix && typeof x.mix === 'object' && !!x.result && typeof x.result === 'object';
+          if (!isObj(a) || typeof a.hex !== 'string' || !/^#[0-9a-fA-F]{6}$/.test(a.hex) || !isObj(a.mix) || !isObj(a.result)) return false;
+          const mix = Object.entries(a.mix);
+          return mix.length > 0 && mix.every(([id, n]) => /^[A-Za-z]+$/.test(id) && isNum(n) && Number.isInteger(n) && n > 0) &&
+            isNum(a.result.deltaE) && isNum(a.result.score);
         });
-        if (ok) meta.dailies[date].applied = c.applied as SavedApplied[];
+        if (ok) meta.dailies[date].applied = structuredCloneSafe(c.applied) as SavedApplied[];
       }
     }
   }
@@ -189,9 +197,8 @@ export function recordDaily(meta: Meta, o: DailyOutcome): AchievementId[] | null
   const st = meta.stats;
   const yesterday = addDays(o.date, -1);
   if (st.lastPlayed === yesterday) st.streak += 1;
-  else if (st.lastPlayed === o.date) {
-    // Already counted today (shouldn't happen for dailies).
-  } else if (!st.lastPlayed || o.date > st.lastPlayed) st.streak = 1;
+  else if (st.lastPlayed === o.date) st.streak = Math.max(1, st.streak);
+  else if (!st.lastPlayed || o.date > st.lastPlayed) st.streak = 1;
   st.bestStreak = Math.max(st.bestStreak, st.streak);
   if (!st.lastPlayed || o.date > st.lastPlayed) st.lastPlayed = o.date;
   st.gamesPlayed += 1;
@@ -209,7 +216,7 @@ export function recordDaily(meta: Meta, o: DailyOutcome): AchievementId[] | null
   unlock('first-touch-up');
   if (o.patchDeltaEs.some((d) => d < 1)) unlock('invisible');
   if (o.patchScores.length > 0 && o.patchScores.every((s) => s >= 95)) unlock('perfect-day');
-  if (o.patchDabs.length > 0 && o.patchDabs.every((d, i) => d <= o.recipeDabs[i])) unlock('thrifty');
+  if (o.patchDabs.length > 0 && o.patchDabs.length === o.recipeDabs.length && o.patchDabs.every((d, i) => d <= o.recipeDabs[i])) unlock('thrifty');
   if (st.streak >= 7) unlock('streak-7');
   if (o.nudges === 0 && o.score >= 90) unlock('no-nudges-90');
   return unlocked;

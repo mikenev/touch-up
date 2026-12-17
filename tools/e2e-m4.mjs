@@ -4,6 +4,14 @@
 //   node tools/e2e-m4.mjs [baseUrl]
 import puppeteer from 'puppeteer-core';
 import { generateDaily } from './e2e-gen.mjs';
+const generateDailyFor = (d) => generateDaily(d);
+function keyForIn(p, pigment) {
+  const i = p.pigments.indexOf(pigment);
+  if (i >= 0) return TUBE_KEYS[i];
+  if (pigment === 'white') return 'a';
+  if (pigment === 'black') return 's';
+  throw new Error('pigment not in palette: ' + pigment);
+}
 
 const base = process.argv[2] ?? 'http://localhost:4173/';
 const chrome = process.env.CHROME ?? '/usr/bin/google-chrome';
@@ -169,7 +177,13 @@ async function run(profile) {
       // stats
       const m = await meta(page);
       check(tag + 'daily recorded in stats', m && m.version === 1 && m.stats.gamesPlayed === 1 && m.stats.streak === 1, JSON.stringify(m && m.stats));
-      check(tag + 'stats shown on results', /Played\s*1/.test((await text(page, '.stats-grid')).replace(/\s+/g, ' ')) || (await page.$$eval('.stat-value', (e) => e.map((x) => x.textContent))).join(',') === '1,1,1,100.0%');
+      check(tag + 'stats shown on results', (await page.$$eval('.stat-value', (e) => e.map((x) => x.textContent))).join(',') === '1,1,1,100.0%', (await page.$$eval('.stat-value', (e) => e.map((x) => x.textContent))).join(','));
+      const aligned = await page.evaluate(() => {
+        const ths = [...document.querySelectorAll('.breakdown th')].map((t) => t.getBoundingClientRect());
+        const tds = [...document.querySelectorAll('.breakdown tr.complete-row')[0].children].map((t) => t.getBoundingClientRect());
+        return ths.length === tds.length && ths.every((t, i) => Math.abs(t.left - tds[i].left) < 2 && getComputedStyle(document.querySelectorAll('.breakdown tr.complete-row')[0]).display === 'table-row');
+      });
+      check(tag + 'breakdown table columns line up under their headers', aligned);
       check(tag + 'achievements tracked in localStorage', m && m.achievements['first-touch-up'] === DATE && m.achievements['perfect-day'] === DATE, JSON.stringify(m && m.achievements));
       check(tag + 'no achievements panel', (await page.$('.achievements')) === null);
 
@@ -185,6 +199,41 @@ async function run(profile) {
       await page.reload({ waitUntil: 'networkidle0' });
       await page.waitForSelector('body[data-ready="1"]');
       check(tag + 'lock holds when the day save is missing', (await page.$('.results .ba')) !== null && (await text(page, '.results-score')) === '100.0%');
+      // lock holds when neither the day save nor stored patches exist
+      await page.evaluate((d) => {
+        localStorage.removeItem('touch-up:v1:daily:' + d);
+        const m = JSON.parse(localStorage.getItem('touch-up:meta'));
+        delete m.dailies[d].applied;
+        localStorage.setItem('touch-up:meta', JSON.stringify(m));
+      }, DATE);
+      await page.reload({ waitUntil: 'networkidle0' });
+      await page.waitForSelector('body[data-ready="1"]');
+      check(tag + 'lock holds without the day save and without stored patches', (await page.$('.results-locked')) !== null && (await page.$eval('.layout', (e) => e.hidden)) && (await text(page, '.results-score')) === '100.0%');
+      // streaks across days, with ?date as the mocked clock
+      await page.evaluate(() => localStorage.clear());
+      const playDay = async (d) => {
+        await page.goto(base + '?date=' + d, { waitUntil: 'networkidle0' });
+        await page.waitForSelector('body[data-ready="1"]');
+        const p = generateDailyFor(d);
+        for (let i = 0; i < p.patches.length; i++) {
+          await page.keyboard.press(String(i + 1));
+          for (const dd of p.patches[i].target.recipe.flatMap((x) => Array(x.count).fill(x.pigment))) await page.keyboard.press(keyForIn(p, dd));
+          await page.keyboard.press('Enter');
+        }
+        await page.waitForSelector('.results .ba');
+        const vals = await page.$$eval('.stat-value', (e) => e.map((x) => x.textContent));
+        return vals;
+      };
+      const s1 = await playDay('2026-12-15');
+      const s2 = await playDay('2026-12-16');
+      const s3 = await playDay('2026-12-18');
+      // 12-15 is two days before the real today, so its displayed (current) streak has lapsed to 0; the stored streak is 1.
+      check(tag + 'streak grows on consecutive days', s1[1] === '0' && s2[1] === '2', s1.join(',') + ' / ' + s2.join(','));
+      check(tag + 'streak resets after a missed day, best streak kept', s3[1] === '1' && s3[2] === '2' && s3[0] === '3', s3.join(','));
+      await page.evaluate(() => localStorage.clear());
+      await page.goto(base + '?date=' + DATE, { waitUntil: 'networkidle0' });
+      await page.waitForSelector('body[data-ready="1"]');
+      await playAll(page, profile);
       // next day is a fresh puzzle
       await page.goto(base + '?date=2026-12-18', { waitUntil: 'networkidle0' });
       await page.waitForSelector('body[data-ready="1"]');
@@ -201,7 +250,7 @@ async function run(profile) {
       check(tag + 'practice share text is labelled practice', /^Touch-Up practice — /.test(practiceShare), practiceShare);
       await page.reload({ waitUntil: 'networkidle0' });
       await page.waitForSelector('body[data-ready="1"]');
-      await tap(page, profile, '#practice-again');
+      await Promise.all([page.waitForNavigation({ waitUntil: 'networkidle0' }), tap(page, profile, '#practice-again')]);
       await page.waitForSelector('body[data-ready="1"]');
       check(
         tag + 'practice is restartable after completion',

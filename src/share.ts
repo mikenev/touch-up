@@ -39,12 +39,18 @@ export async function copyText(text: string): Promise<boolean> {
     ta.value = text;
     ta.setAttribute('readonly', '');
     ta.style.position = 'fixed';
+    ta.style.top = '0';
+    ta.style.left = '0';
     ta.style.opacity = '0';
     document.body.append(ta);
-    ta.select();
-    const ok = document.execCommand('copy');
-    ta.remove();
-    return ok;
+    try {
+      ta.focus({ preventScroll: true });
+      ta.select();
+      ta.setSelectionRange(0, ta.value.length);
+      return document.execCommand('copy');
+    } finally {
+      ta.remove();
+    }
   } catch {
     return false;
   }

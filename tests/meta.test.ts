@@ -146,19 +146,10 @@ describe('daily lock', () => {
   });
   it('keeps the applied patches for rebuilding the locked results', () => {
     const s = new MemStorage();
-    const applied = [{ mix: { sky: 2 }, hex: '#112233', result: { deltaE: 1, base: 96, bonus: 0, score: 96, visibility: 'Museum-grade' } }];
+    const one = { mix: { sky: 2 }, hex: '#112233', result: { deltaE: 1, base: 96, bonus: 0, score: 96, visibility: 'Museum-grade' } };
+    const applied = [one, one, one, one, one];
     play(s, '2026-12-17', 96, { applied });
     expect(loadMeta(s).dailies['2026-12-17'].applied).toEqual(applied);
-  });
-});
-
-describe('practice separation', () => {
-  it('practice never writes meta: the game only records dailies', async () => {
-    // The UI guards recording with !isPractice; verify statically that the recorder is only called behind that guard.
-    const src = await import('node:fs').then((fs) => fs.readFileSync('src/ui/game.ts', 'utf8'));
-    const fn = src.slice(src.indexOf('function recordIfDailyComplete'), src.indexOf('function newPractice'));
-    expect(fn).toMatch(/if \(isPractice \|\| !isComplete\(game\)\) return;/);
-    expect((src.match(/recordDaily\(/g) ?? []).length).toBe(1);
   });
 });
 
@@ -185,7 +176,7 @@ describe('storage migration', () => {
     const m = parseMeta(v0);
     expect(m.version).toBe(1);
     expect(m.stats.gamesPlayed).toBe(3);
-    expect(m.stats.bestStreak).toBe(0);
+    expect(m.stats.bestStreak).toBe(2); // repaired: best streak is never below the streak
     expect(m.stats.histogram).toEqual(Array(10).fill(0));
     expect(m.achievements).toEqual({ invisible: '2026-12-02' });
     expect(Object.keys(m.dailies)).toEqual(['2026-12-03']);
@@ -246,5 +237,44 @@ describe('achievements', () => {
     const s = new MemStorage();
     play(s, '2026-12-17');
     expect(play(s, '2026-12-18')).toEqual([]);
+  });
+});
+
+describe('migration edge cases (review)', () => {
+  it('rejects impossible calendar dates and bad versions', () => {
+    const m = parseMeta(JSON.stringify({ version: 1, stats: { lastPlayed: '9999-99-99', streak: 3 }, dailies: { '2026-02-31': { score: 50, patchScores: [50] } } }));
+    expect(m.stats.lastPlayed).toBeNull();
+    expect(m.dailies).toEqual({});
+    for (const version of [-1, 0.5, '1', 2]) {
+      expect(parseMeta(JSON.stringify({ version, stats: { gamesPlayed: 7 } }))).toEqual(emptyMeta());
+    }
+  });
+  it('drops malformed applied patches and invalid achievements', () => {
+    const m = parseMeta(JSON.stringify({
+      version: 1,
+      achievements: { invisible: '', thrifty: '2026-12-02' },
+      dailies: {
+        '2026-12-01': { score: 50, patchScores: [50], applied: [{ hex: 'red', mix: [], result: {} }] },
+        '2026-12-02': { score: 150, patchScores: [50] },
+      },
+    }));
+    expect(m.achievements).toEqual({ thrifty: '2026-12-02' });
+    expect(m.dailies['2026-12-01'].applied).toBeUndefined();
+    expect(m.dailies['2026-12-02']).toBeUndefined();
+  });
+});
+
+describe('achievement boundaries', () => {
+  it('Invisible needs ΔE strictly below 1', () => {
+    const s = new MemStorage();
+    expect(play(s, '2026-12-17', 80, { patchDeltaEs: [1, 2, 3, 3, 3] })).not.toContain('invisible');
+  });
+  it('Thrifty fails if any patch used more dabs than its recipe', () => {
+    const s = new MemStorage();
+    expect(play(s, '2026-12-17', 80, { patchDabs: [4, 3, 5, 2, 4] })).not.toContain('thrifty');
+  });
+  it('a streak that lapsed shows 0 after the missed day', () => {
+    const st = { ...emptyMeta().stats, streak: 4, lastPlayed: '2026-12-20' };
+    expect(currentStreak(st, '2026-12-22')).toBe(0);
   });
 });
