@@ -14,7 +14,7 @@ const golden = JSON.parse(readFileSync(new URL('../tests/fixtures/golden-m2.json
 
 function fingerprint(query) {
   const html = execFileSync(chrome, [
-    '--headless=new', '--no-sandbox', '--disable-gpu', '--virtual-time-budget=5000', '--dump-dom', base + '?' + query,
+    '--headless=new', '--no-sandbox', '--disable-gpu', '--virtual-time-budget=5000', '--dump-dom', base + '?dev=1&' + query,
   ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
   const json = /data-json-hash="([0-9a-f]+)"/.exec(html);
   const pixels = /data-pixel-hash="([0-9a-f]+)"/.exec(html);
