@@ -10,6 +10,7 @@
       "id": "ember",
       "name": "Ember",
       "kind": "pigment",
+      "category": "warm",
       "k": [
         0.0386,
         3.673,
@@ -25,6 +26,7 @@
       "id": "rose",
       "name": "Rose",
       "kind": "pigment",
+      "category": "cool-red",
       "k": [
         0.0491,
         13.4362,
@@ -40,6 +42,7 @@
       "id": "marigold",
       "name": "Marigold",
       "kind": "pigment",
+      "category": "yellow",
       "k": [
         0.0018,
         0.1147,
@@ -55,6 +58,7 @@
       "id": "lemon",
       "name": "Lemon",
       "kind": "pigment",
+      "category": "yellow",
       "k": [
         0.001,
         0.0069,
@@ -70,6 +74,7 @@
       "id": "deepSea",
       "name": "Deep Sea",
       "kind": "pigment",
+      "category": "blue",
       "k": [
         8.8744,
         1.1374,
@@ -85,6 +90,7 @@
       "id": "sky",
       "name": "Sky",
       "kind": "pigment",
+      "category": "blue",
       "k": [
         2.7096,
         0.2394,
@@ -100,6 +106,7 @@
       "id": "moss",
       "name": "Moss",
       "kind": "pigment",
+      "category": "green",
       "k": [
         1.3585,
         0.4166,
@@ -115,6 +122,7 @@
       "id": "plum",
       "name": "Plum",
       "kind": "pigment",
+      "category": "violet",
       "k": [
         0.6353,
         4.7161,
@@ -130,6 +138,7 @@
       "id": "ochre",
       "name": "Ochre",
       "kind": "pigment",
+      "category": "earth",
       "k": [
         0.053,
         0.2736,
@@ -145,6 +154,7 @@
       "id": "sienna",
       "name": "Sienna",
       "kind": "pigment",
+      "category": "earth",
       "k": [
         0.2736,
         2.6136,
@@ -160,6 +170,7 @@
       "id": "umber",
       "name": "Umber",
       "kind": "pigment",
+      "category": "earth",
       "k": [
         1.4003,
         3.1431,
@@ -175,6 +186,7 @@
       "id": "teal",
       "name": "Teal",
       "kind": "pigment",
+      "category": "green",
       "k": [
         25.9179,
         0.3954,
@@ -190,6 +202,7 @@
       "id": "white",
       "name": "White",
       "kind": "white",
+      "category": "neutral",
       "k": [
         0.005,
         0.006,
@@ -205,6 +218,7 @@
       "id": "black",
       "name": "Black",
       "kind": "black",
+      "category": "neutral",
       "k": [
         6.6938,
         6.6938,
@@ -216,5 +230,6 @@
         0.15
       ]
     }
-  ]
+  ],
+  "categories": "warm = warm red/orange, cool-red, yellow, blue, green, violet, earth, neutral (White/Black)"
 }

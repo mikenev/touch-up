@@ -31,7 +31,7 @@ describe('pigment data', () => {
   });
 
   it('rejects S <= 0, negative K and duplicate ids', () => {
-    const base: Pigment = { id: 'x', name: 'X', kind: 'pigment', k: [1, 1, 1], s: [1, 1, 1] };
+    const base: Pigment = { id: 'x', name: 'X', kind: 'pigment', category: 'earth', k: [1, 1, 1], s: [1, 1, 1] };
     expect(() => validatePigments([{ ...base, s: [1, 0, 1] }])).toThrow(/S/);
     expect(() => validatePigments([{ ...base, s: [1, -1, 1] }])).toThrow(/S/);
     expect(() => validatePigments([{ ...base, k: [1, NaN, 1] }])).toThrow(/K/);
