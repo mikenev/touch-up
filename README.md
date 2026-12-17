@@ -77,3 +77,12 @@ The static site is written to `dist/`.
 - `src/save.ts`: versioned localStorage save of applied patches, restored on reload.
 - `src/ui/game.ts`: the game UI. Mouse, keyboard (1–5, Q W E R T Y, A, S, Ctrl/Cmd+Z, Backspace, C, hold Space, Enter) and touch. The match % appears only after Apply.
 - `npm run test:e2e`: end-to-end checks in headless Chrome (puppeteer-core) on desktop and phone touch emulation. Build and serve first: `npm run build && npx vite preview --port 4173 &`.
+
+## Results and meta (M4)
+
+- `src/ui/results.ts`: the Results screen, shown in place of the play layout once every patch is applied. It has the total score and rank, a before/after slider of the whole painting (drag with mouse or touch, tap to jump, or focus the handle and use ←/→, Home, End), a per-patch breakdown with the recipe reveal (each patch's stored recipe and the dabs you used), the share text with a Share button (Clipboard API, with a hidden-textarea fallback), and, for dailies, your stats and score histogram.
+- `src/share.ts`: share text, e.g. `Touch-Up 2026-12-17 — 91.4% Conservator` followed by one square per patch (🟩 ≥ 90, 🟨 ≥ 75, 🟧 ≥ 50, 🟥 < 50) and 💡 if nudges were used.
+- `src/meta.ts`: versioned localStorage document `touch-up:meta` (version 1) holding stats (games played, streak, best streak, score sum for the average, 10-bucket histogram, last played date), the six achievements (tracked only; no panel yet) and the completed dailies. Empty, corrupt or unversioned data is replaced or migrated field by field.
+- Daily lock: finishing a daily records it once. Reloading that day shows the locked Results, rebuilt from the record if the day's save is missing. The next day is a fresh puzzle.
+- Practice (`?practice`): never recorded in stats, streaks or achievements, never locked, and restartable with "New practice painting" in the header or on the results.
+- `npm run test:e2e` runs the M3 suite (`tools/e2e.mjs`) and the M4 suite (`tools/e2e-m4.mjs`).

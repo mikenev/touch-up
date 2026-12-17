@@ -7,12 +7,17 @@ import { patchEdge, renderPainting } from '../render';
 import { THEME_NAMES, isValidDateString, localDateString, practiceSeed } from '../daily';
 import { getPigment, MAX_DABS, mixSrgb } from '../mix';
 import { srgbToHex } from '../color';
+import { linearRgbToLab, type Lab } from '../color';
+import { mixLinear, totalDabs, type Dab } from '../mix';
+import { scorePatch } from '../scoring';
 import {
   addDab, appliedCount, applyMix, clearDabs, createGame, dailyScore, dayPalette, isComplete,
-  mixHex, selectPatch, undoDab, type GameState,
+  mixHex, selectPatch, undoDab, type AppliedPatch, type GameState,
 } from '../game';
 import { rankFor } from '../scoring';
 import { restoreGame, saveGame, saveKey } from '../save';
+import { isDailyLocked, loadMeta, recordDaily, saveMeta, type Meta } from '../meta';
+import { renderResults, renderLockedSummary } from './results';
 
 const app = document.getElementById('app')!;
 const params = new URLSearchParams(location.search);
@@ -40,9 +45,54 @@ let painting: Painting = isPractice ? generatePractice(practiceId, patchCount) :
 let game: GameState = createGame(painting);
 const storageKey = isPractice ? saveKey('practice', practiceId + ':' + patchCount) : saveKey('daily', date);
 restoreGame(game, storageKey);
+if (isPractice) prunePracticeSaves();
+
+/** Keeps only the current practice save, so unlimited practice doesn't fill localStorage. */
+function prunePracticeSaves(): void {
+  try {
+    const prefix = saveKey('practice', '');
+    const stale: string[] = [];
+    for (let i = 0; i < localStorage.length; i++) {
+      const k = localStorage.key(i);
+      if (k && k.startsWith(prefix) && k !== storageKey) stale.push(k);
+    }
+    for (const k of stale) localStorage.removeItem(k);
+  } catch {
+    // ignore
+  }
+}
+if (!isPractice) rebuildLockedDaily();
 if (game.applied[game.selected] !== null) {
   const next = game.applied.findIndex((a) => a === null);
   if (next >= 0) game.selected = next;
+}
+
+/**
+ * Daily lock: if today's daily was completed (recorded in meta), make sure the
+ * game shows it as complete, rebuilding the applied patches from the record
+ * when the day's save is missing or corrupt.
+ */
+function rebuildLockedDaily(): void {
+  const rec = loadMeta().dailies[date];
+  if (!rec || isComplete(game) || !rec.applied || rec.applied.length !== painting.patches.length) return;
+  if (!rec.applied.every((a) => a && typeof a.hex === 'string' && a.mix && typeof a.mix === 'object')) return;
+  // Build every patch first; only replace the game state if all of them rebuild.
+  const rebuilt: (AppliedPatch | null)[] = [];
+  for (let i = 0; i < rec.applied.length; i++) {
+    const a = rec.applied[i];
+    const entries = Object.entries(a.mix);
+    if (entries.length === 0 || !entries.every(([id, n]) => typeof id === 'string' && Number.isInteger(n) && (n as number) > 0)) return;
+    const dabs: Dab[] = entries.map(([pigment, count]) => ({ pigment, count: count as number }));
+    const patch = painting.patches[i];
+    try {
+      const result = scorePatch(linearRgbToLab(mixLinear(dabs)), patch.target.lab as Lab, totalDabs(dabs), patch.target.dabs);
+      rebuilt.push({ mix: { ...a.mix }, hex: srgbToHex(mixSrgb(dabs)), result });
+    } catch {
+      return;
+    }
+  }
+  game.applied = rebuilt;
+  saveGame(game, storageKey);
 }
 
 // ------------------------------------------------------------------ DOM
@@ -50,6 +100,13 @@ const header = el('header', 'top');
 const title = el('h1', undefined, 'Touch-Up');
 const subtitle = el('p', 'sub');
 header.append(title, subtitle);
+if (isPractice) {
+  const restart = el('button', 'btn practice-restart', 'New practice painting');
+  restart.type = 'button';
+  restart.id = 'practice-restart';
+  restart.addEventListener('click', newPractice);
+  header.append(restart);
+}
 
 const layout = el('div', 'layout');
 const left = el('section', 'painting-col');
@@ -229,40 +286,72 @@ function updateResult(): void {
   }
 }
 
-function updateComplete(): void {
-  const done = isComplete(game);
-  complete.hidden = !done;
-  if (!done) return;
-  complete.replaceChildren();
+/** Records a finished daily once (stats, streak, achievements, lock). */
+function recordIfDailyComplete(): Meta | null {
+  if (isPractice || !isComplete(game)) return null;
+  const meta = loadMeta();
+  if (isDailyLocked(meta, date)) return meta;
   const score = dailyScore(game)!;
-  complete.append(el('h2', undefined, isPractice ? 'Practice painting complete' : 'Today’s painting is complete'));
-  complete.append(el('div', 'complete-score', score.toFixed(1) + '%'));
-  complete.append(el('div', 'complete-rank', rankFor(score)));
-  const list = el('div', 'complete-list');
-  game.applied.forEach((a, i) => {
-    const row = el('div', 'complete-row');
-    const sw = el('span', 'mini-swatch');
-    sw.style.background = a!.hex;
-    row.append(el('span', undefined, 'Patch ' + (i + 1)), sw, el('span', undefined, a!.result.score.toFixed(1) + '% · ' + a!.result.visibility));
-    list.append(row);
+  recordDaily(meta, {
+    date,
+    score,
+    patchScores: game.applied.map((a) => a!.result.score),
+    patchDeltaEs: game.applied.map((a) => a!.result.deltaE),
+    patchDabs: game.applied.map((a) => Object.values(a!.mix).reduce((s, n) => s + n, 0)),
+    recipeDabs: painting.patches.map((p) => p.target.dabs),
+    nudges: 0, // nudges arrive in M5
+    rank: rankFor(score),
+    applied: game.applied.map((a) => ({ mix: { ...a!.mix }, hex: a!.hex, result: { ...a!.result } })),
   });
-  complete.append(list);
-  if (isPractice) {
-    const again = el('button', 'btn btn-primary', 'New practice painting');
-    again.type = 'button';
-    again.addEventListener('click', () => {
-      location.search = '?practice=' + practiceSeed() + (patchCount !== 5 ? '&patches=' + patchCount : '');
-    });
-    complete.append(again);
-  } else {
-    complete.append(el('p', 'complete-note', 'Come back tomorrow for a new painting.'));
+  saveMeta(meta);
+  return meta;
+}
+
+function newPractice(): void {
+  location.search = '?practice=' + practiceSeed() + (patchCount !== 5 ? '&patches=' + patchCount : '');
+}
+
+let resultsShown = false;
+
+/**
+ * Results replace the play layout once the painting is complete (and on reload
+ * of a finished daily: the lock). A daily recorded as completed stays locked
+ * even if its applied patches cannot be restored.
+ */
+function updateComplete(): void {
+  const locked = !isPractice && isDailyLocked(loadMeta(), date);
+  const done = isComplete(game) || locked;
+  complete.hidden = !done;
+  layout.hidden = done;
+  hint.hidden = done;
+  document.body.classList.toggle('in-results', done);
+  if (!done) {
+    resultsShown = false;
+    return;
   }
+  if (resultsShown) return;
+  resultsShown = true;
+  const recorded = recordIfDailyComplete();
+  if (!isComplete(game)) {
+    renderLockedSummary(complete, date, loadMeta(), newPractice);
+    if (initialPaintDone) window.scrollTo(0, 0);
+    return;
+  }
+  renderResults(complete, game, {
+    isPractice,
+    date,
+    meta: isPractice ? null : (recorded ?? loadMeta()),
+    onPracticeAgain: newPractice,
+    onPlayPractice: newPractice,
+  });
+  if (initialPaintDone) window.scrollTo(0, 0);
 }
 
 function updateHeader(): void {
   subtitle.textContent =
     (isPractice ? 'Practice' : 'Daily · ' + date) + ' · ' + THEME_NAMES[painting.theme] + ' · ' +
-    appliedCount(game) + '/' + painting.patches.length + ' patches';
+    (!isPractice && !isComplete(game) && isDailyLocked(loadMeta(), date) ? painting.patches.length : appliedCount(game)) +
+    '/' + painting.patches.length + ' patches';
 }
 
 function updateAll(): void {
@@ -437,6 +526,8 @@ stage.addEventListener('contextmenu', (e) => e.preventDefault());
 let spaceHeld = false;
 window.addEventListener('keydown', (e) => {
   if (e.altKey) return;
+  // On the Results screen the play keys do nothing (Space scrolls normally).
+  if (!complete.hidden) return;
   const key = e.key;
   if ((e.ctrlKey || e.metaKey) && !e.shiftKey && key.toLowerCase() === 'z') {
     e.preventDefault();
@@ -491,7 +582,9 @@ window.addEventListener('blur', () => {
 });
 
 // ------------------------------------------------------------------ start
+let initialPaintDone = false;
 placeBadges();
 buildTubes();
 updateAll();
+initialPaintDone = true;
 document.body.dataset.ready = '1';
