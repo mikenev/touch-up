@@ -12,6 +12,12 @@ export interface RenderOptions {
   repaired?: boolean;
   /** Skip the brush texture (for tests and comparisons). */
   noTexture?: boolean;
+  /**
+   * Per-patch fill (hex), by patch index. A string paints the patch with that
+   * color, null leaves it bare. Overrides 'repaired'. Used by the game to
+   * paint applied patches with the player's mix, and while comparing.
+   */
+  fills?: readonly (string | null)[];
 }
 
 type RGB = [number, number, number];
@@ -224,9 +230,10 @@ export function renderPainting(p: Painting, opts: RenderOptions = {}): Uint8Clam
   }
 
   // Patches: bare canvas with a dark flaked rim and cracks, or the repair.
-  for (const pt of p.patches) {
-    const target = hexRgb(pt.target.hex);
+  p.patches.forEach((pt, pi) => {
     const inside = new Set<number>();
+    const fill = opts.fills ? opts.fills[pi] : opts.repaired ? pt.target.hex : null;
+    const fillRgb = fill ? hexRgb(fill) : null;
     for (let y = pt.y - pt.radius; y <= pt.y + pt.radius; y++) {
       for (let x = pt.x - pt.radius; x <= pt.x + pt.radius; x++) {
         if (x < 0 || y < 0 || x >= w || y >= h) continue;
@@ -236,8 +243,8 @@ export function renderPainting(p: Painting, opts: RenderOptions = {}): Uint8Clam
         const edge = patchEdge(pt, Math.atan2(dy, dx));
         if (dist > edge) continue;
         inside.add(y * w + x);
-        if (opts.repaired) {
-          put(buf, w, x, y, target, 1);
+        if (fillRgb) {
+          put(buf, w, x, y, fillRgb, 1);
         } else if (edge - dist < 2.2) {
           put(buf, w, x, y, RIM, 1);
         } else {
@@ -247,7 +254,8 @@ export function renderPainting(p: Painting, opts: RenderOptions = {}): Uint8Clam
         }
       }
     }
-    if (!opts.repaired) {
+    const filled = opts.fills ? !!opts.fills[pi] : !!opts.repaired;
+    if (!filled) {
       for (const crack of pt.cracks) {
         for (let k = 0; k + 1 < crack.length; k += 2) {
           const x = pt.x + crack[k];
@@ -256,6 +264,6 @@ export function renderPainting(p: Painting, opts: RenderOptions = {}): Uint8Clam
         }
       }
     }
-  }
+  });
   return buf;
 }
