@@ -1,4 +1,220 @@
 {
-  "note": "PLACEHOLDER",
-  "pigments": []
+  "note": "Kubelka-Munk absorption K and scattering S per band [R, G, B]. Every S is > 0. Masstone values were derived from chosen display colors via K/S = (1-R)^2 / (2R), then tuned so blue + yellow mixes green and black shades gradually.",
+  "bands": [
+    "R",
+    "G",
+    "B"
+  ],
+  "pigments": [
+    {
+      "id": "ember",
+      "name": "Ember",
+      "kind": "pigment",
+      "k": [
+        0.0386,
+        3.673,
+        9.3796
+      ],
+      "s": [
+        0.25,
+        0.25,
+        0.25
+      ]
+    },
+    {
+      "id": "rose",
+      "name": "Rose",
+      "kind": "pigment",
+      "k": [
+        0.0491,
+        13.4362,
+        0.9579
+      ],
+      "s": [
+        0.25,
+        0.25,
+        0.25
+      ]
+    },
+    {
+      "id": "marigold",
+      "name": "Marigold",
+      "kind": "pigment",
+      "k": [
+        0.0018,
+        0.1147,
+        31.0005
+      ],
+      "s": [
+        0.25,
+        0.25,
+        0.25
+      ]
+    },
+    {
+      "id": "lemon",
+      "name": "Lemon",
+      "kind": "pigment",
+      "k": [
+        0.001,
+        0.0069,
+        8.406
+      ],
+      "s": [
+        0.25,
+        0.25,
+        0.25
+      ]
+    },
+    {
+      "id": "deepSea",
+      "name": "Deep Sea",
+      "kind": "pigment",
+      "k": [
+        8.8744,
+        1.1374,
+        0.2149
+      ],
+      "s": [
+        0.25,
+        0.25,
+        0.25
+      ]
+    },
+    {
+      "id": "sky",
+      "name": "Sky",
+      "kind": "pigment",
+      "k": [
+        2.7096,
+        0.2394,
+        0.0199
+      ],
+      "s": [
+        0.25,
+        0.25,
+        0.25
+      ]
+    },
+    {
+      "id": "moss",
+      "name": "Moss",
+      "kind": "pigment",
+      "k": [
+        1.3585,
+        0.4166,
+        5.1517
+      ],
+      "s": [
+        0.25,
+        0.25,
+        0.25
+      ]
+    },
+    {
+      "id": "plum",
+      "name": "Plum",
+      "kind": "pigment",
+      "k": [
+        0.6353,
+        4.7161,
+        0.5417
+      ],
+      "s": [
+        0.25,
+        0.25,
+        0.25
+      ]
+    },
+    {
+      "id": "ochre",
+      "name": "Ochre",
+      "kind": "pigment",
+      "k": [
+        0.053,
+        0.2736,
+        4.3287
+      ],
+      "s": [
+        0.25,
+        0.25,
+        0.25
+      ]
+    },
+    {
+      "id": "sienna",
+      "name": "Sienna",
+      "kind": "pigment",
+      "k": [
+        0.2736,
+        2.6136,
+        9.3796
+      ],
+      "s": [
+        0.25,
+        0.25,
+        0.25
+      ]
+    },
+    {
+      "id": "umber",
+      "name": "Umber",
+      "kind": "pigment",
+      "k": [
+        1.4003,
+        3.1431,
+        5.39
+      ],
+      "s": [
+        0.25,
+        0.25,
+        0.25
+      ]
+    },
+    {
+      "id": "teal",
+      "name": "Teal",
+      "kind": "pigment",
+      "k": [
+        25.9179,
+        0.3954,
+        0.3954
+      ],
+      "s": [
+        0.25,
+        0.25,
+        0.25
+      ]
+    },
+    {
+      "id": "white",
+      "name": "White",
+      "kind": "white",
+      "k": [
+        0.005,
+        0.006,
+        0.0108
+      ],
+      "s": [
+        1,
+        1,
+        1
+      ]
+    },
+    {
+      "id": "black",
+      "name": "Black",
+      "kind": "black",
+      "k": [
+        6.6938,
+        6.6938,
+        6.6938
+      ],
+      "s": [
+        0.15,
+        0.15,
+        0.15
+      ]
+    }
+  ]
 }
