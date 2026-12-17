@@ -277,7 +277,7 @@ const THEMES: Record<ThemeId, ThemeSpec> = {
   'city-night': {
     bands: [
       { y: [-1, -1], amp: [0, 0], pal: { cats: ['blue', 'violet'], black: [1, 1], white: [1, 2] } },
-      { y: [100, 140], amp: [0, 2], pal: { cats: ['blue'], white: [1, 3] } },
+      { y: [150, 200], amp: [0, 2], pal: { cats: ['blue', 'violet'], black: [0, 1], white: [1, 2] } },
       { y: [330, 360], amp: [0, 1], pal: { cats: ['earth'], white: [0, 1], black: [0, 1] } },
     ],
     fillers: [

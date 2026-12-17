@@ -13,9 +13,30 @@ body {
 }
 main { max-width: 1100px; margin: 0 auto; padding: 24px 20px 40px; }
 h1 { margin: 0 0 4px; font-size: 28px; }
-h1 span { color: var(--accent); }
-p.sub { margin: 0 0 20px; color: #4a423c; }
-h2 { font-size: 18px; margin: 26px 0 10px; }
+p.sub { margin: 0 0 12px; color: #4a423c; }
+h2 { font-size: 18px; margin: 22px 0 10px; }
+.nav { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.nav-link {
+  display: inline-flex; align-items: center; min-height: 40px; padding: 0 14px;
+  border: 1px solid #d8cfc0; border-radius: 8px; background: #fffdf8; color: var(--ink); text-decoration: none; font-size: 14px;
+}
+.stage {
+  position: relative; width: 100%; max-width: 900px; aspect-ratio: 3 / 2;
+  border: 14px solid #6b4a2f; border-radius: 4px; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
+}
+.painting { display: block; width: 100%; height: 100%; image-rendering: auto; }
+.badge {
+  position: absolute; transform: translate(-50%, -50%);
+  width: 26px; height: 26px; border-radius: 50%; background: var(--accent); color: #fff;
+  display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); pointer-events: none;
+}
+.tubes { display: flex; flex-wrap: wrap; gap: 10px; }
+.tube { display: flex; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid #d8cfc0; border-radius: 8px; background: #fffdf8; font-size: 14px; }
+.tube-chip { display: inline-block; width: 20px; height: 20px; border-radius: 4px; border: 1px solid rgba(0, 0, 0, 0.2); vertical-align: middle; }
+table.patches { border-collapse: collapse; font-size: 14px; background: #fffdf8; }
+table.patches th, table.patches td { border: 1px solid #d8cfc0; padding: 6px 10px; text-align: left; }
+.fingerprint { font-size: 12px; color: #4a423c; white-space: pre-wrap; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 12px; }
 .swatch { border: 1px solid #d8cfc0; border-radius: 8px; overflow: hidden; background: #fffdf8; }
 .chip { height: 64px; }
