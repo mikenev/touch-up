@@ -4,7 +4,7 @@ An original browser game: you're a night-shift art restorer. Each day a damaged 
 
 Built with Vite + TypeScript, Canvas 2D and DOM/CSS. The build is static and uses relative paths (`base: './'`).
 
-The daily painting is seeded from the player's local date, so players on the same local date get the same painting. The daily resets at local midnight.
+The daily painting is seeded from the player's local date (YYYY-MM-DD), so the daily painting is the same for every player on the same local date. The daily resets at local midnight. Practice mode uses a random seed.
 
 See [DESIGN.md](DESIGN.md) for the design.
 
@@ -19,7 +19,14 @@ npm install
 npm run dev
 ```
 
-Then open the local URL Vite prints. In milestone M1 the page is a dev view of the pigment swatches and sample mixes.
+Then open the local URL Vite prints. Until the playable loop lands (M3), the page is a dev preview of the generated painting:
+
+- `?date=YYYY-MM-DD` shows the daily painting for that date (default: today).
+- `?practice=SEED&patches=3|5|8` shows a practice painting.
+- `?repaired=1` fills the patches with their target colors.
+- `?swatches=1` adds the M1 pigment swatches and sample mixes.
+
+The preview lists the day's tubes and each patch's stored recipe (a dev-only spoiler).
 
 ## Test
 
@@ -27,7 +34,17 @@ Then open the local URL Vite prints. In milestone M1 the page is a dev view of t
 npm test
 ```
 
-Unit tests use Vitest (`tests/`). They cover the color conversions, the CIEDE2000 reference pairs and Kubelka–Munk mixing.
+Unit tests use Vitest (`tests/`). They cover the color conversions, the CIEDE2000 reference pairs, Kubelka–Munk mixing, the seeded PRNG, the daily generator (a year of dates), the renderer and generation time.
+
+`tests/fixtures/golden-m2.json` holds painting-data and pixel fingerprints from an earlier run, and the tests must reproduce them. After an intentional generator change, refresh it with `UPDATE_GOLDEN=1 npx vitest run tests/golden.test.ts`.
+
+Browser check (headless Chrome, two separate browser runs per painting, compared with the same fingerprints):
+
+```sh
+npm run build
+npx vite preview --port 4173 &
+npm run check:browser
+```
 
 ## Build
 
@@ -44,3 +61,11 @@ The static site is written to `dist/`.
 - `src/mix.ts`: simplified Kubelka–Munk mixing. It takes the dab-weighted average of K and S per band, computes `R = 1 + K/S − sqrt((K/S)² + 2K/S)`, and converts linear R to sRGB. A mix uses 1–12 dabs.
 - `data/pigments.json`: K and S per band for the 12 pigments plus White and Black. S is > 0 in every band.
 - `tests/fixtures/ciede2000testdata.txt`: the 34 CIEDE2000 test pairs published by G. Sharma, W. Wu and E. N. Dalal with "The CIEDE2000 Color-Difference Formula: Implementation Notes, Supplementary Test Data, and Mathematical Observations", *Color Research and Application* 30(1), 21–30, 2005. Downloaded from the authors' page, https://hajim.rochester.edu/ece/sites/gsharma/ciede2000/ (file `dataNprograms/ciede2000testdata.txt`).
+
+## Daily generator (M2)
+
+- `src/rng.ts`: string hash + mulberry32, with forked sub-streams.
+- `src/daily.ts`: local date string, weekday themes (Mon Coast, Tue Desert dusk, Wed Forest, Thu City night, Fri Abstract blocks, Sat Coast, Sun Forest) and practice seeds.
+- `src/pigments.ts`: the day's 6 pigments, always with a warm red/orange, a blue, a yellow and an earth tone. White and Black are always available.
+- `src/generator.ts`: the painting as plain data. Each target is a real mix of 2–4 of the day's pigments with 2–9 dabs, and its recipe is stored. Patches 1–2 use 2 pigments, 3–4 use 3, and patch 5 uses 3–4 including White or Black (Black at most 1 dab, in a mix of 5+). Each patch sits inside a shape painted with exactly its target mix.
+- `src/render.ts`: writes the pixels directly (no canvas drawing calls), so Node and Chrome produce identical pixels. The brush texture scales linear R, G and B equally (lightness only, at most ±5%) and is left off a clear ring around each patch, so the paint around a patch is exactly the target color.

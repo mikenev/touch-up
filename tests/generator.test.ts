@@ -76,7 +76,9 @@ describe('targets and recipes (4.3)', () => {
       }
     }
     expect(n).toBe(DAYS * DAILY_PATCHES);
-    expect(worst).toBe(0);
+    // Only the 6-decimal rounding of the stored Lab separates them.
+    expect(worst).toBeLessThan(1e-4);
+    console.log('recipe vs stored target: worst CIEDE2000 ' + worst.toExponential(2) + ' over ' + n + ' patches');
   });
 
   it('recipes follow the difficulty ramp and dab limits', () => {

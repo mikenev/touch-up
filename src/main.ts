@@ -118,4 +118,10 @@ fp.textContent =
   ' · generate ' + (t1 - t0).toFixed(1) + ' ms · render ' + (t2 - t1).toFixed(1) + ' ms';
 app.append(fp);
 
+if (params.get('json') === '1') {
+  const pre = el('pre', 'painting-json', JSON.stringify(painting));
+  pre.id = 'painting-json';
+  app.append(pre);
+}
+
 if (params.get('swatches') === '1') renderSwatches(app);

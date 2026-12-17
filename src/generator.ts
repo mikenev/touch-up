@@ -144,12 +144,21 @@ function canonical(counts: Map<string, number>): Dab[] {
   return sortPigmentIds([...counts.keys()]).map((pigment) => ({ pigment, count: counts.get(pigment)! }));
 }
 
+/**
+ * Rounds to 6 decimals. Math.pow and Math.cbrt can differ in the last bit
+ * between JavaScript engines; rounding the stored Lab (and making every
+ * generator decision on the rounded value) keeps the painting data identical
+ * across browsers.
+ */
+const r6 = (v: number) => Math.round(v * 1e6) / 1e6;
+
 export function mixTarget(recipe: Dab[]): Target {
+  const lab = linearRgbToLab(mixLinear(recipe));
   return {
     recipe,
     dabs: totalDabs(recipe),
     hex: srgbToHex(mixSrgb(recipe)),
-    lab: linearRgbToLab(mixLinear(recipe)),
+    lab: { L: r6(lab.L), a: r6(lab.a), b: r6(lab.b) },
   };
 }
 
