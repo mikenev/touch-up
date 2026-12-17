@@ -62,6 +62,9 @@ export function getPigment(id: string): Pigment {
 export function kmReflectance(kOverS: number): number {
   // Algebraically equal to 1 + x - sqrt(x^2 + 2x), rewritten to avoid
   // cancellation for large x: 1 / (1 + x + sqrt(x^2 + 2x)).
+  if (!(kOverS >= 0) || !Number.isFinite(kOverS)) {
+    throw new Error(`K/S must be a finite number >= 0, got ${kOverS}`);
+  }
   const x = kOverS;
   return 1 / (1 + x + Math.sqrt(x * x + 2 * x));
 }
@@ -84,8 +87,8 @@ export function mixLinear(dabs: readonly Dab[]): LinearRGB {
     if (!Number.isInteger(d.count) || d.count < 0) {
       throw new Error(`Dab count must be a non-negative integer, got ${d.count}`);
     }
-    if (d.count === 0) continue;
     const p = getPigment(d.pigment);
+    if (d.count === 0) continue;
     total += d.count;
     for (let i = 0; i < 3; i++) {
       k[i] += d.count * p.k[i];

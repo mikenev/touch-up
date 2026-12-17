@@ -90,6 +90,11 @@ describe('CIELAB', () => {
     expect(srgbHue(hexToSrgb('#00ff00'))).toBeCloseTo(120, 6);
     expect(srgbHue(hexToSrgb('#ff0000'))).toBeCloseTo(0, 6);
     expect(srgbHue(hexToSrgb('#0000ff'))).toBeCloseTo(240, 6);
+    expect(labHue({ L: 50, a: -0, b: 0 })).toBe(0);
+    expect(labHue({ L: 50, a: 0, b: 0 })).toBe(0);
+    const tiny = labHue({ L: 50, a: 1, b: -1e-18 });
+    expect(tiny).toBeGreaterThanOrEqual(0);
+    expect(tiny).toBeLessThan(360);
   });
 
   it('linear reflectance converts to Lab consistently', () => {

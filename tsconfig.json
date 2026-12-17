@@ -17,8 +17,7 @@
     "skipLibCheck": true,
     "noEmit": true,
     "types": [
-      "vite/client",
-      "node"
+      "vite/client"
     ]
   },
   "include": [

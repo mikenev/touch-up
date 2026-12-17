@@ -1,12 +1,13 @@
 // M1 dev page: pigment swatches and sample mixes from the Kubelka-Munk color core.
-import { labHue, linearRgbToLab, srgbToHex } from './color';
-import { PIGMENTS, mixLinear, mixSrgb, recipe } from './mix';
+import { labHue, linearRgbToLab, linearToSrgb, srgbToHex } from './color';
+import { PIGMENTS, mixLinear, recipe } from './mix';
 
 const app = document.getElementById('app')!;
 
 function swatch(title: string, counts: Record<string, number>): HTMLElement {
-  const srgb = mixSrgb(recipe(counts));
-  const lab = linearRgbToLab(mixLinear(recipe(counts)));
+  const lin = mixLinear(recipe(counts));
+  const srgb = linearToSrgb(lin);
+  const lab = linearRgbToLab(lin);
   const hex = srgbToHex(srgb);
   const el = document.createElement('div');
   el.className = 'swatch';
@@ -18,7 +19,9 @@ function swatch(title: string, counts: Record<string, number>): HTMLElement {
   const name = document.createElement('b');
   name.textContent = title;
   const info = document.createElement('code');
-  info.textContent = `${hex} · L* ${lab.L.toFixed(1)} · h ${labHue(lab).toFixed(0)}°`;
+  const chroma = Math.hypot(lab.a, lab.b);
+  const hue = chroma < 0.5 ? '–' : `${labHue(lab).toFixed(0)}°`;
+  info.textContent = `${hex} · L* ${lab.L.toFixed(1)} · h ${hue}`;
   label.append(name, info);
   el.append(chip, label);
   return el;

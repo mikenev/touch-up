@@ -155,11 +155,14 @@ describe('dab limits and invalid recipes', () => {
     expect(() => mixLinear(recipe({ sky: 1.5 }))).toThrow();
     expect(() => mixLinear(recipe({ sky: -1 }))).toThrow();
     expect(() => mixLinear(recipe({ nope: 1 }))).toThrow(/Unknown/);
+    expect(() => mixLinear(recipe({ sky: 1, nope: 0 }))).toThrow(/Unknown/);
+    expect(() => kmReflectance(-0.5)).toThrow();
+    expect(() => kmReflectance(NaN)).toThrow();
   });
 });
 
 describe('no NaN at extremes', () => {
-  it('every 1-3 pigment combination at every dab count gives finite colors in 0..1', () => {
+  it('every 1-3 pigment combination with every dab split (1-12 total) gives finite colors in 0..1', { timeout: 60000 }, () => {
     const ids = PIGMENTS.map((p) => p.id);
     let checked = 0;
     const check = (counts: Record<string, number>) => {
@@ -186,7 +189,9 @@ describe('no NaN at extremes', () => {
     }
     for (const a of ids) for (const b of ids) for (const c of ids) {
       if (!(a < b && b < c)) continue;
-      for (let total = 3; total <= 12; total++) check({ [a]: 1, [b]: 1, [c]: total - 2 });
+      for (let i = 1; i <= 10; i++)
+        for (let j = 1; i + j <= 11; j++)
+          for (let k = 1; i + j + k <= 12; k++) check({ [a]: i, [b]: j, [c]: k });
     }
     // extremes: all white, all black, black + white, and 4-pigment mixes
     check({ white: 12 });
@@ -194,5 +199,6 @@ describe('no NaN at extremes', () => {
     check({ white: 6, black: 6 });
     check({ deepSea: 3, lemon: 3, white: 3, black: 3 });
     expect(checked).toBeGreaterThan(1000);
+    console.log('NaN sweep mixes checked:', checked);
   });
 });

@@ -98,8 +98,14 @@ const DEG = Math.PI / 180;
 
 /** CIELAB hue angle in degrees, 0..360. */
 export function labHue(c: Lab): number {
-  const h = Math.atan2(c.b, c.a) / DEG;
-  return h < 0 ? h + 360 : h;
+  if (c.a === 0 && c.b === 0) return 0; // also catches -0
+  return wrapHue(Math.atan2(c.b, c.a) / DEG);
+}
+
+/** Normalizes a hue in degrees to [0, 360). */
+function wrapHue(h: number): number {
+  const w = h < 0 ? h + 360 : h;
+  return w >= 360 ? 0 : w;
 }
 
 /** HSL hue in degrees (0..360) of an sRGB color; 0 for grays. */
@@ -113,7 +119,7 @@ export function srgbHue(c: SRGB): number {
   else if (max === c.g) h = (c.b - c.r) / d + 2;
   else h = (c.r - c.g) / d + 4;
   h *= 60;
-  return h < 0 ? h + 360 : h;
+  return wrapHue(h);
 }
 
 /**
@@ -139,8 +145,7 @@ export function ciede2000(c1: Lab, c2: Lab): number {
 
   const hue = (b: number, ap: number) => {
     if (ap === 0 && b === 0) return 0;
-    const h = Math.atan2(b, ap) / DEG;
-    return h < 0 ? h + 360 : h;
+    return wrapHue(Math.atan2(b, ap) / DEG);
   };
   const h1p = hue(b1, a1p);
   const h2p = hue(b2, a2p);
