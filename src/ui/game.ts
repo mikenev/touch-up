@@ -254,7 +254,7 @@ muteBtn.addEventListener('click', () => {
 function updateMuteBtn(): void {
   const m = getSettings().muted;
   muteBtn.textContent = m ? '🔇' : '🔊';
-  muteBtn.setAttribute('aria-label', m ? 'Unmute sound' : 'Mute sound');
+  muteBtn.setAttribute('aria-label', 'Mute sound');
   muteBtn.setAttribute('aria-pressed', String(m));
   muteBtn.title = (m ? 'Unmute' : 'Mute') + ' (M)';
 }
@@ -610,6 +610,8 @@ function clearNudge(): void {
 
 function nudge(): void {
   if (!canEdit()) return;
+  // The hint for this exact mix is already showing; don't spend another nudge.
+  if (nudgeText.classList.contains('shown')) return;
   const n = useNudge(game);
   if (!n) {
     if (nudgesLeft(game) === 0) flash(mixInfo, 'No nudges left today');
@@ -668,6 +670,8 @@ function wipe(index: number, before: Uint8ClampedArray, after: Uint8ClampedArray
     }
   };
   stage.dataset.wiping = '1';
+  // Put the bare patch back right away, so the filled patch never flashes before the wipe.
+  ctx.putImageData(beforeImg, 0, 0, x0, y0, x1 - x0, y1 - y0);
   wipeFrame = requestAnimationFrame(step);
 }
 
@@ -786,8 +790,9 @@ stage.addEventListener('contextmenu', (e) => e.preventDefault());
 let spaceHeld = false;
 window.addEventListener('keydown', (e) => {
   if (e.altKey) return;
-  const tag = (e.target as HTMLElement).tagName;
-  if (!e.ctrlKey && !e.metaKey && !e.repeat && tag !== 'INPUT') {
+  const target = e.target as HTMLElement;
+  const typing = target.tagName === 'INPUT' && !['checkbox', 'range'].includes((target as HTMLInputElement).type);
+  if (!e.ctrlKey && !e.metaKey && !e.repeat && !typing) {
     if (e.key === 'Escape') {
       if (!dialog.open) {
         e.preventDefault();
@@ -800,7 +805,7 @@ window.addEventListener('keydown', (e) => {
       const m = toggleMute();
       updateMuteBtn();
       (dialog as HTMLDialogElement & { sync?: () => void }).sync?.();
-      showToast(m ? 'Sound muted' : 'Sound on');
+      if (!dialog.open) showToast(m ? 'Sound muted' : 'Sound on');
       return;
     }
   }

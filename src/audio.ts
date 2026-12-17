@@ -188,9 +188,10 @@ function noiseBurst(name: SfxName, dur: number, filterType: BiquadFilterType, fr
   g.gain.exponentialRampToValueAtTime(gain, t + Math.min(0.015, dur / 4));
   g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   src.connect(f).connect(g).connect(master!);
-  release(src);
+  src.loop = true;
   src.start(t, Math.random() * 0.3);
   track(src);
+  release(src);
   src.stop(t + dur + 0.02);
 }
 

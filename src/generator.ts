@@ -585,8 +585,8 @@ function anchorPlan(rng: Rng, kind: AnchorKind, px: number, py: number, need: nu
       const top = py - need - rng.int(10, 40);
       const g = rectSpan(px - hw, top, px + hw, h + 10, hw * 0.9);
       const armY = py + rng.int(-10, 20);
-      under.push(D(rectSpan(px - hw - 34, armY, px, armY + 18, 9), target, 1.5));
-      under.push(D(rectSpan(px - hw - 34, armY - rng.int(30, 50), px - hw - 16, armY + 18, 9), target, 1.5));
+      under.push(D(rectSpan(px - hw - 34, armY, px, armY + 18, 9), { hex: target.hex, recipe: target.recipe }, 1.5));
+      under.push(D(rectSpan(px - hw - 34, armY - rng.int(30, 50), px - hw - 16, armY + 18, 9), { hex: target.hex, recipe: target.recipe }, 1.5));
       return { geom: g, under, over };
     }
     case 'block':

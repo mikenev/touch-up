@@ -362,12 +362,13 @@ async function pagesSubpath(browser) {
     const url = decodeURIComponent(req.url.split('?')[0]);
     if (!url.startsWith('/touch-up/')) { res.statusCode = 404; return res.end('not found'); }
     let f = join(dist, url.slice('/touch-up/'.length) || 'index.html');
+    if (!f.startsWith(dist + '/')) { res.statusCode = 404; return res.end('not found'); }
     if (existsSync(f) && statSync(f).isDirectory()) f = join(f, 'index.html');
     if (!existsSync(f)) { res.statusCode = 404; return res.end('not found'); }
     res.setHeader('content-type', types[extname(f)] ?? 'application/octet-stream');
     res.end(readFileSync(f));
   });
-  await new Promise((r) => server.listen(4319, r));
+  await new Promise((r) => server.listen(4319, '127.0.0.1', r));
   const page = await browser.newPage();
   const bad = [];
   page.on('response', (r) => { if (r.status() >= 400) bad.push(r.status() + ' ' + r.url()); });
