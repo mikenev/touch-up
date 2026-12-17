@@ -201,7 +201,7 @@ async function run(profile) {
         else await page.keyboard.press('Enter');
         await page.waitForFunction(() => document.querySelectorAll('.badge.done').length > 0);
       }
-      const scores = await page.$$eval('.complete-row span:last-child', (els) => els.map((e) => parseFloat(e.textContent)));
+      const scores = await page.$$eval('.complete-row .patch-score', (els) => els.map((e) => parseFloat(e.textContent)));
       check(tag + 'bad run completes the day', (await page.$eval('.complete', (e) => !e.hidden)) && scores.length === 5, scores.join(', '));
       check(tag + 'bad run scores low', scores.every((s) => s < 80), scores.join(', '));
       await page.evaluate(() => localStorage.clear());

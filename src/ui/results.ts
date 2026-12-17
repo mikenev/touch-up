@@ -114,14 +114,14 @@ export function buildSlider(game: GameState): HTMLElement {
 
 export function renderResults(root: HTMLElement, game: GameState, opts: ResultsOptions): void {
   root.replaceChildren();
-  root.className = 'results';
+  root.className = 'complete results';
   const score = dailyScore(game) ?? 0;
   const patchScores = game.applied.map((a) => a!.result.score);
 
   const head = el('div', 'results-head');
   head.append(el('h2', undefined, opts.isPractice ? 'Practice results' : 'Results · ' + opts.date));
   head.append(el('p', 'results-theme', THEME_NAMES[game.painting.theme]));
-  head.append(el('div', 'results-score', score.toFixed(1) + '%'));
+  head.append(el('div', 'results-score complete-score', score.toFixed(1) + '%'));
   head.append(el('div', 'results-rank', rankFor(score)));
   root.append(head);
 
@@ -134,7 +134,7 @@ export function renderResults(root: HTMLElement, game: GameState, opts: ResultsO
   table.append(hr);
   game.applied.forEach((a, i) => {
     const patch = game.painting.patches[i];
-    const tr = el('tr');
+    const tr = el('tr', 'complete-row');
     const mine = el('td');
     mine.append(swatch(a!.hex, 'Your mix'));
     const target = el('td');
@@ -150,7 +150,7 @@ export function renderResults(root: HTMLElement, game: GameState, opts: ResultsO
       el('td', undefined, String(i + 1)),
       mine,
       target,
-      el('td', undefined, a!.result.score.toFixed(1) + '%' + bonus),
+      el('td', 'patch-score', a!.result.score.toFixed(1) + '%' + bonus),
       el('td', undefined, a!.result.visibility ?? visibilityOf(a!.result.deltaE)),
       recipe,
     );

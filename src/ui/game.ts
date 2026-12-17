@@ -12,7 +12,7 @@ import { totalDabs, type Dab } from '../mix';
 import { scorePatch } from '../scoring';
 import {
   addDab, appliedCount, applyMix, clearDabs, createGame, dailyScore, dayPalette, isComplete,
-  mixHex, selectPatch, undoDab, type GameState,
+  mixHex, selectPatch, undoDab, type AppliedPatch, type GameState,
 } from '../game';
 import { rankFor } from '../scoring';
 import { restoreGame, saveGame, saveKey } from '../save';
@@ -60,17 +60,23 @@ function rebuildLockedDaily(): void {
   const rec = loadMeta().dailies[date];
   if (!rec || isComplete(game) || !rec.applied || rec.applied.length !== painting.patches.length) return;
   if (!rec.applied.every((a) => a && typeof a.hex === 'string' && a.mix && typeof a.mix === 'object')) return;
-  rec.applied.forEach((a, i) => {
-    const dabs: Dab[] = Object.entries(a.mix).map(([pigment, count]) => ({ pigment, count }));
+  // Build every patch first; only replace the game state if all of them rebuild.
+  const rebuilt: (AppliedPatch | null)[] = [];
+  for (let i = 0; i < rec.applied.length; i++) {
+    const a = rec.applied[i];
+    const entries = Object.entries(a.mix);
+    if (!entries.every(([id, n]) => typeof id === 'string' && Number.isInteger(n) && (n as number) > 0)) return;
+    const dabs: Dab[] = entries.map(([pigment, count]) => ({ pigment, count: count as number }));
     const patch = painting.patches[i];
-    let result;
     try {
-      result = scorePatch(srgbToLab(mixSrgb(dabs)), patch.target.lab as Lab, totalDabs(dabs), patch.target.dabs);
+      const result = scorePatch(srgbToLab(mixSrgb(dabs)), patch.target.lab as Lab, totalDabs(dabs), patch.target.dabs);
+      rebuilt.push({ mix: { ...a.mix }, hex: srgbToHex(mixSrgb(dabs)), result });
     } catch {
       return;
     }
-    game.applied[i] = { mix: { ...a.mix }, hex: srgbToHex(mixSrgb(dabs)), result };
-  });
+  }
+  game.applied = rebuilt;
+  saveGame(game, storageKey);
 }
 
 // ------------------------------------------------------------------ DOM
