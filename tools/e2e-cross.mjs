@@ -103,6 +103,13 @@ for (const t of targets) {
     }
     if (touch) await page.getByRole('button', { name: /^(Apply|Re-?apply)/ }).first().tap(); else await page.keyboard.press('Enter');
     await page.waitForFunction(() => !document.querySelector('.stage[data-wiping]'));
+    if (i === 1) {
+      await page.reload();
+      await page.waitForSelector('body[data-ready="1"]');
+      const sub = (await page.textContent('header')) ?? '';
+      const nudge = (await page.textContent('#nudge')) ?? '';
+      check(tag + 'mid-day reload restores applied patches and the nudge count', /2\/5 patches/.test(sub) && nudge.includes('1/2'), sub.replace(/\s+/g, ' ').slice(0, 80) + ' · ' + nudge);
+    }
   }
   await page.waitForSelector('.results .ba', { timeout: 10000 }).catch(() => {});
   const res = await page.$('.results .ba');
