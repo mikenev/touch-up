@@ -19,14 +19,14 @@ npm install
 npm run dev
 ```
 
-Then open the local URL Vite prints. Until the playable loop lands (M3), the page is a dev preview of the generated painting:
+Then open the local URL Vite prints to play the game. Add `?dev=1` for the M2 dev preview of the generated painting (it shows the stored recipes, so it is not part of the game):
 
 - `?date=YYYY-MM-DD` shows the daily painting for that date (default: today).
-- `?practice=SEED&patches=3|5|8` shows a practice painting.
-- `?repaired=1` fills the patches with their target colors.
+- `?practice` or `?practice=SEED` starts a practice painting; add `&patches=3|5|8`. `?date=YYYY-MM-DD` plays another date (handy for testing).
+- (`?dev=1` only) `?repaired=1` fills the patches with their target colors.
 - `?swatches=1` adds the M1 pigment swatches and sample mixes.
 
-The preview lists the day's tubes and each patch's stored recipe (a dev-only spoiler).
+The dev preview lists the day's tubes and each patch's stored recipe (a dev-only spoiler).
 
 ## Test
 
@@ -69,3 +69,11 @@ The static site is written to `dist/`.
 - `src/pigments.ts`: the day's 6 pigments, always with a warm red/orange, a blue, a yellow and an earth tone. White and Black are always available.
 - `src/generator.ts`: the painting as plain data. Each target is a real mix of 2–4 of the day's pigments with 2–9 dabs, and its recipe is stored. Patches 1–2 use 2 pigments, 3–4 use 3, and patch 5 uses 3–4 including White or Black (Black at most 1 dab, in a mix of 5+). Each patch sits inside a shape painted with exactly its target mix.
 - `src/render.ts`: writes the pixels directly (no canvas drawing calls), so Node and Chrome produce identical pixels. The brush texture scales linear R, G and B equally (lightness only, at most ±5%) and is left off a clear ring around each patch, so the paint around a patch is exactly the target color.
+
+## Playable loop (M3)
+
+- `src/scoring.ts`: patch score clamp(100 − ΔE00 × 4, 0, 100) to 1 decimal, visibility ratings, the +2 efficiency bonus (capped at 100), daily mean and rank titles.
+- `src/game.ts`: selection, palette dabs (max 12), undo, clear, and Apply. Each patch can be applied only once; mixes under 2 dabs need a confirm.
+- `src/save.ts`: versioned localStorage save of applied patches, restored on reload.
+- `src/ui/game.ts`: the game UI. Mouse, keyboard (1–5, Q W E R T Y, A, S, Ctrl/Cmd+Z, Backspace, C, hold Space, Enter) and touch. The match % appears only after Apply.
+- `npm run test:e2e`: end-to-end checks in headless Chrome (puppeteer-core) on desktop and phone touch emulation. Build and serve first: `npm run build && npx vite preview --port 4173 &`.
