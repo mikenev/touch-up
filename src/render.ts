@@ -232,6 +232,8 @@ export function renderPainting(p: Painting, opts: RenderOptions = {}): Uint8Clam
   // Patches: bare canvas with a dark flaked rim and cracks, or the repair.
   p.patches.forEach((pt, pi) => {
     const inside = new Set<number>();
+    const fill = opts.fills ? opts.fills[pi] : opts.repaired ? pt.target.hex : null;
+    const fillRgb = fill ? hexRgb(fill) : null;
     for (let y = pt.y - pt.radius; y <= pt.y + pt.radius; y++) {
       for (let x = pt.x - pt.radius; x <= pt.x + pt.radius; x++) {
         if (x < 0 || y < 0 || x >= w || y >= h) continue;
@@ -241,9 +243,8 @@ export function renderPainting(p: Painting, opts: RenderOptions = {}): Uint8Clam
         const edge = patchEdge(pt, Math.atan2(dy, dx));
         if (dist > edge) continue;
         inside.add(y * w + x);
-        const fill = opts.fills ? opts.fills[pi] : opts.repaired ? pt.target.hex : null;
-        if (fill) {
-          put(buf, w, x, y, hexRgb(fill), 1);
+        if (fillRgb) {
+          put(buf, w, x, y, fillRgb, 1);
         } else if (edge - dist < 2.2) {
           put(buf, w, x, y, RIM, 1);
         } else {

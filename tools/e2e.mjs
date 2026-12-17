@@ -116,8 +116,15 @@ async function run(profile) {
       const layout = await page.evaluate(() => {
         const p = document.querySelector('.stage').getBoundingClientRect();
         const q = document.querySelector('.palette-col').getBoundingClientRect();
-        const small = [...document.querySelectorAll('button')].filter((b) => {
+        const small = [...document.querySelectorAll('button, .badge')].filter((b) => {
+        const hit = b.classList.contains('badge') ? b.querySelector ? null : null : null;
+        void hit;
           const r = b.getBoundingClientRect();
+          // Badges have an invisible 48x48 ::before tap area.
+          if (b.classList.contains('badge')) {
+            const a = getComputedStyle(b, '::before');
+            return parseFloat(a.width) < 48 || parseFloat(a.height) < 48;
+          }
           return r.width < 48 || r.height < 48;
         }).map((b) => b.className + ':' + b.textContent);
         return { paintingTop: p.top, paletteTop: q.top, paintingRight: p.right, paletteLeft: q.left, small, scrollW: document.documentElement.scrollWidth, w: innerWidth };
@@ -125,6 +132,22 @@ async function run(profile) {
       if (touch) check(tag + 'portrait: painting on top, palette below', layout.paletteTop >= layout.paintingTop + 100 && layout.paletteLeft < layout.paintingRight);
       else check(tag + 'landscape: painting and palette side by side', layout.paletteLeft >= layout.paintingRight - 1);
       check(tag + 'all buttons at least 48x48 px', layout.small.length === 0, layout.small.join(', '));
+      {
+        const cb = await (await page.$('canvas.painting')).boundingBox();
+        const scale = cb.width / painting.width;
+        const scaleY = cb.height / painting.height;
+        let okAll = true;
+        for (let i = 0; i < painting.patches.length; i++) {
+          const p = painting.patches[i];
+          for (const [dx, dy] of [[22, 0], [-22, 0], [0, 22], [0, -22]]) {
+            await page.keyboard.press(String(((i + 1) % painting.patches.length) + 1));
+            await tap(page, profile, { x: cb.x + (p.x * scale) + dx, y: cb.y + (p.y * scaleY) + dy });
+            const sel = await page.$eval('.badge.selected', (b) => Number(b.dataset.index));
+            if (sel !== i) okAll = false;
+          }
+        }
+        check(tag + 'patch tap area at least 48 CSS px across (taps 22 px off-center select it)', okAll, 'scale ' + scale.toFixed(2));
+      }
       check(tag + 'no horizontal overflow', layout.scrollW <= layout.w, layout.scrollW + ' > ' + layout.w);
       check(tag + 'no numeric % before Apply', !/\d+(\.\d)?%/.test(body));
       check(tag + 'no console errors', errors.length === 0, errors.join(' | '));
@@ -199,11 +222,19 @@ async function run(profile) {
         await page.touchscreen.tap(x, y);
       } else {
         const box = await (await page.$('.btn-primary')).boundingBox();
-        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { clickCount: 2 });
+        // Two fast clicks (count: 2 makes puppeteer send a real double click).
+        await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2, { count: 2 });
+        await page.keyboard.press('Enter');
+        await page.keyboard.press('Enter');
       }
       await page.waitForSelector('.result-score');
       const first = await page.evaluate(() => localStorage.getItem('touch-up:v1:daily:2026-12-17'));
-      // Try again on the applied patch with a different mix.
+      // Keyboard dabs and undo are ignored while an applied patch is selected.
+      const dabsBefore = await dabCount(page);
+      await addDab(page, profile, 'black', 'key');
+      await addDab(page, profile, 'black', 'key');
+      check(tag + 'keyboard dabs ignored on an applied patch', (await dabCount(page)) === dabsBefore);
+      // Try again on the applied patch with a different mix (2 dabs, no confirm needed).
       await addDab(page, profile, 'black', 'key');
       await page.keyboard.press('Enter');
       await clickButton(page, profile, '.btn-primary').catch(() => {});

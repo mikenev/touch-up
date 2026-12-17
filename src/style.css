@@ -37,6 +37,8 @@ p.sub { margin: 2px 0 10px; color: var(--muted); font-size: 14px; }
   display: flex; align-items: center; justify-content: center; font-weight: 700; font-size: 14px;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4); cursor: pointer; border: 2px solid #fff;
 }
+/* Invisible 48x48 px tap area around each badge. */
+.badge::before { content: ''; position: absolute; left: 50%; top: 50%; width: 48px; height: 48px; transform: translate(-50%, -50%); border-radius: 50%; }
 .badge.done { background: #5d7a4a; }
 .badge.selected { outline: 3px solid #f2c14e; }
 
@@ -81,6 +83,7 @@ p.sub { margin: 2px 0 10px; color: var(--muted); font-size: 14px; }
 .btn:disabled { opacity: 0.45; cursor: default; }
 .btn-primary { background: var(--accent); color: #fff; border-color: var(--accent); }
 .btn.active { background: #f2c14e; }
+#compare { touch-action: none; }
 
 .complete { margin-top: 14px; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; text-align: center; }
 .complete h2 { margin: 0 0 6px; }
@@ -92,7 +95,7 @@ p.sub { margin: 2px 0 10px; color: var(--muted); font-size: 14px; }
 .complete .btn { margin-top: 12px; padding: 6px 16px; }
 .keys-hint { margin: 14px 0 0; font-size: 12px; color: var(--muted); }
 
-@media (orientation: landscape) and (min-width: 700px) {
+@media (orientation: landscape) and (min-width: 560px) {
   .layout { flex-direction: row; align-items: flex-start; }
   .painting-col { flex: 1 1 60%; }
   .palette-col { flex: 0 0 340px; }

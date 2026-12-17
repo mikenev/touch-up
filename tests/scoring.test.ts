@@ -40,11 +40,20 @@ describe('scoring (4.4)', () => {
     expect(off.score).toBe(off.base);
   });
 
-  it('bonus lifts a 90-96 base but never above 100', () => {
-    for (const base of [90, 92, 96, 98, 100]) {
-      const bonus = base >= 90 ? 2 : 0;
-      expect(Math.min(100, base + bonus)).toBeLessThanOrEqual(100);
+  it('scorePatch adds +2 for a base in [90, 98] and caps at 100', () => {
+    const t = { L: 50, a: 10, b: 10 };
+    let checked = 0;
+    for (let dL = 0.5; dL <= 3; dL += 0.05) {
+      const mix = { L: 50 + dL, a: 10, b: 10 };
+      const plain = scorePatch(mix, t, 9, 3); // too many dabs: no bonus
+      if (plain.base < 90 || plain.base > 98) continue;
+      const boosted = scorePatch(mix, t, 3, 3);
+      expect(boosted.bonus).toBe(2);
+      expect(boosted.score).toBeCloseTo(plain.base + 2, 6);
+      expect(boosted.score).toBeLessThanOrEqual(100);
+      checked++;
     }
+    expect(checked).toBeGreaterThan(5);
   });
 
   it('mean and ranks', () => {

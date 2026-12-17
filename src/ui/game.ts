@@ -78,6 +78,7 @@ const actions = el('div', 'actions');
 const undoBtn = el('button', 'btn', 'Undo');
 const clearBtn = el('button', 'btn', 'Clear');
 const compareBtn = el('button', 'btn', 'Compare');
+compareBtn.id = 'compare';
 const applyBtn = el('button', 'btn btn-primary', 'Apply');
 for (const b of [undoBtn, clearBtn, compareBtn, applyBtn]) b.type = 'button';
 actions.append(undoBtn, clearBtn, compareBtn, applyBtn);
@@ -285,8 +286,15 @@ function disarm(): void {
   window.clearTimeout(applyTimer);
 }
 
+/** True when the palette can still be edited: the selected patch is unapplied and the day is not complete. */
+function canEdit(): boolean {
+  return !isComplete(game) && game.applied[game.selected] === null;
+}
+
 function dab(id: string): void {
+  if (!canEdit()) return;
   disarm();
+  stopCompare();
   if (addDab(game, id)) {
     updateAll();
   } else {
@@ -295,12 +303,16 @@ function dab(id: string): void {
 }
 
 function undo(): void {
+  if (!canEdit()) return;
   disarm();
-  if (undoDab(game)) updateAll();
+  if (undoDab(game)) {
+    if (game.dabs.length === 0) stopCompare();
+    updateAll();
+  }
 }
 
 function clear(): void {
-  if (game.dabs.length === 0 || game.applied[game.selected] !== null) return;
+  if (game.dabs.length === 0 || !canEdit()) return;
   if (!clearArmed) {
     disarm();
     clearArmed = true;
@@ -312,14 +324,16 @@ function clear(): void {
     return;
   }
   disarm();
+  stopCompare();
   clearDabs(game);
   updateAll();
 }
 
 function select(i: number): void {
+  if (!selectPatch(game, i)) return;
   disarm();
   stopCompare();
-  if (selectPatch(game, i)) updateAll();
+  updateAll();
 }
 
 function apply(): void {
@@ -371,16 +385,21 @@ function patchAt(clientX: number, clientY: number): number {
   const rect = canvas.getBoundingClientRect();
   const x = ((clientX - rect.left) / rect.width) * painting.width;
   const y = ((clientY - rect.top) / rect.height) * painting.height;
+  // Hit areas are at least 48 CSS px across, even for small patches on a phone.
+  const scale = rect.width / painting.width; // CSS px per canvas px
+  const minHit = 24 / scale;
   let best = -1;
-  let bestD = Infinity;
+  let bestScore = Infinity;
   painting.patches.forEach((p: Patch, i) => {
     const dx = x - p.x;
     const dy = y - p.y;
     const d = Math.hypot(dx, dy);
-    // Generous hit area: the patch, or within 8 px of its outline.
-    if (d <= patchEdge(p, Math.atan2(dy, dx)) + 8 && d < bestD) {
+    const edge = patchEdge(p, Math.atan2(dy, dx));
+    const reach = Math.max(edge + 6, minHit);
+    // Prefer the patch whose outline is closest relative to its size.
+    if (d <= reach && d / reach < bestScore) {
       best = i;
-      bestD = d;
+      bestScore = d / reach;
     }
   });
   return best;
@@ -419,7 +438,7 @@ let spaceHeld = false;
 window.addEventListener('keydown', (e) => {
   if (e.altKey) return;
   const key = e.key;
-  if ((e.ctrlKey || e.metaKey) && key.toLowerCase() === 'z') {
+  if ((e.ctrlKey || e.metaKey) && !e.shiftKey && key.toLowerCase() === 'z') {
     e.preventDefault();
     undo();
     return;
@@ -431,6 +450,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if (key === ' ') {
+    if (isComplete(game) && (e.target as HTMLElement).tagName === 'BUTTON') return;
     e.preventDefault();
     if (!spaceHeld) {
       spaceHeld = true;
@@ -440,6 +460,7 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.repeat) return;
   if (key === 'Enter') {
+    if (isComplete(game) && (e.target as HTMLElement).tagName === 'BUTTON') return;
     e.preventDefault();
     apply();
     return;

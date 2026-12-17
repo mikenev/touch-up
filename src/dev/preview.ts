@@ -25,6 +25,8 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
 function link(label: string, query: Record<string, string>): HTMLAnchorElement {
   const a = el('a', 'nav-link', label);
   const q = new URLSearchParams(query);
+  q.set('dev', '1');
+  if (params.get('swatches') === '1') q.set('swatches', '1');
   if (params.get('repaired') === '1') q.set('repaired', '1');
   a.href = '?' + q.toString();
   return a;
