@@ -373,10 +373,10 @@ async function pagesSubpath(browser) {
   const bad = [];
   page.on('response', (r) => { if (r.status() >= 400) bad.push(r.status() + ' ' + r.url()); });
   page.on('requestfailed', (r) => bad.push('failed ' + r.url()));
-  await page.goto('http://localhost:4319/touch-up/?date=' + DATE, { waitUntil: 'networkidle0' });
+  await page.goto('http://127.0.0.1:4319/touch-up/?date=' + DATE, { waitUntil: 'networkidle0' });
   const ready = await page.waitForSelector('body[data-ready="1"]', { timeout: 10000 }).then(() => true).catch(() => false);
   check('Pages subpath /touch-up/: game loads with no 404s', ready && bad.length === 0, bad.join(' | '));
-  await page.goto('http://localhost:4319/touch-up/?practice', { waitUntil: 'networkidle0' });
+  await page.goto('http://127.0.0.1:4319/touch-up/?practice', { waitUntil: 'networkidle0' });
   check('Pages subpath: practice loads too', await page.waitForSelector('body[data-ready="1"]', { timeout: 10000 }).then(() => true).catch(() => false) && bad.length === 0);
   await page.close();
   server.close();

@@ -374,7 +374,7 @@ function updatePalette(): void {
   clearBtn.textContent = clearArmed ? 'Tap again to clear' : 'Clear';
   const left = nudgesLeft(game);
   nudgeBtn.textContent = 'Nudge · ' + left + '/' + NUDGES_PER_DAY;
-  nudgeBtn.disabled = done || !canNudge(game);
+  nudgeBtn.disabled = done || !canNudge(game) || nudgeText.classList.contains('shown');
   nudgeBtn.title = left === 0 ? 'No nudges left today' : 'A hint in words about which way your mix is off (N)';
   nudgeRow.hidden = done;
   badges.forEach((b, i) => {
