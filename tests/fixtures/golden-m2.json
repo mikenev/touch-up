@@ -1,0 +1,65 @@
+[
+  {
+    "key": "daily:2026-12-14",
+    "theme": "coast",
+    "json": "7560aa5d",
+    "pixels": "7e2ad3b1",
+    "repaired": "aa2e4ce3"
+  },
+  {
+    "key": "daily:2026-12-15",
+    "theme": "desert-dusk",
+    "json": "ea20d40f",
+    "pixels": "cc1bf041",
+    "repaired": "6010af5d"
+  },
+  {
+    "key": "daily:2026-12-16",
+    "theme": "forest",
+    "json": "e73f5f01",
+    "pixels": "c9cd4b99",
+    "repaired": "3febe631"
+  },
+  {
+    "key": "daily:2026-12-17",
+    "theme": "city-night",
+    "json": "077ab8bd",
+    "pixels": "825caafc",
+    "repaired": "ccacc7b3"
+  },
+  {
+    "key": "daily:2026-12-18",
+    "theme": "abstract-blocks",
+    "json": "9b5b0f1f",
+    "pixels": "735bd9ba",
+    "repaired": "97b78af8"
+  },
+  {
+    "key": "daily:2026-12-19",
+    "theme": "coast",
+    "json": "b4758fff",
+    "pixels": "6952a524",
+    "repaired": "12f8dd9e"
+  },
+  {
+    "key": "daily:2026-12-20",
+    "theme": "forest",
+    "json": "4ffd3aba",
+    "pixels": "c2860733",
+    "repaired": "40695a1c"
+  },
+  {
+    "key": "daily:2027-03-01",
+    "theme": "coast",
+    "json": "14460d33",
+    "pixels": "e1ce88bf",
+    "repaired": "034e5b3b"
+  },
+  {
+    "key": "practice:golden:8",
+    "theme": "desert-dusk",
+    "json": "133b52b8",
+    "pixels": "bc0696db",
+    "repaired": "eefd0cf5"
+  }
+]

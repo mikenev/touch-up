@@ -15,6 +15,8 @@ export interface Pigment {
   id: string;
   name: string;
   kind: 'pigment' | 'white' | 'black';
+  /** Hue family used by the daily pigment picker (see pigments.ts). */
+  category: string;
   /** Absorption per band [R, G, B], >= 0. */
   k: [number, number, number];
   /** Scattering per band [R, G, B], > 0. */
