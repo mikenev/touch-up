@@ -1,6 +1,7 @@
 /**
- * Playable loop (M3): select a patch, mix dabs on the palette, undo, clear,
- * compare, apply, see the score. Mouse, keyboard and touch.
+ * Playable game: select a patch, mix dabs on the palette, undo, clear,
+ * compare, nudge, apply, see the score; then the results. Mouse, keyboard
+ * and touch. Synthesized SFX and small animations (skipped with reduced motion).
  */
 import { generateDaily, generatePractice, type Painting, type Patch } from '../generator';
 import { patchEdge, renderPainting } from '../render';
@@ -18,6 +19,16 @@ import { rankFor } from '../scoring';
 import { restoreGame, saveGame, saveKey } from '../save';
 import { isDailyLocked, loadMeta, recordDaily, saveMeta, type Meta } from '../meta';
 import { renderResults, renderLockedSummary } from './results';
+import { canNudge, mixLab, nudgesLeft, useNudge } from '../game';
+import { NUDGES_PER_DAY } from '../nudge';
+import {
+  getSettings, setLabReadout, setMuted, setVolume, sfxBell, sfxChime, sfxDab, sfxKnife, sfxPad, sfxWhoosh,
+  toggleMute, unlockAudio,
+} from '../audio';
+import { glyphSvg, inkOn, tubeSvg } from './tubes';
+
+const motionQuery = typeof matchMedia === 'function' ? matchMedia('(prefers-reduced-motion: reduce)') : null;
+const reducedMotion = (): boolean => !!motionQuery?.matches;
 
 const app = document.getElementById('app')!;
 const params = new URLSearchParams(location.search);
@@ -99,13 +110,25 @@ function rebuildLockedDaily(): void {
 const header = el('header', 'top');
 const title = el('h1', undefined, 'Touch-Up');
 const subtitle = el('p', 'sub');
-header.append(title, subtitle);
+const titleBox = el('div', 'title-box');
+titleBox.append(title, subtitle);
+const tools = el('div', 'top-tools');
+const muteBtn = el('button', 'btn icon-btn');
+muteBtn.type = 'button';
+muteBtn.id = 'mute-btn';
+const gearBtn = el('button', 'btn icon-btn', '⚙');
+gearBtn.type = 'button';
+gearBtn.id = 'settings-btn';
+gearBtn.setAttribute('aria-label', 'Settings');
+gearBtn.title = 'Settings (Esc)';
+tools.append(muteBtn, gearBtn);
+header.append(titleBox, tools);
 if (isPractice) {
   const restart = el('button', 'btn practice-restart', 'New practice painting');
   restart.type = 'button';
   restart.id = 'practice-restart';
   restart.addEventListener('click', newPractice);
-  header.append(restart);
+  tools.prepend(restart);
 }
 
 const layout = el('div', 'layout');
@@ -128,7 +151,19 @@ const palette = el('div', 'palette');
 const mixSwatch = el('div', 'mix-swatch');
 mixSwatch.setAttribute('aria-label', 'Mixed paint');
 const mixInfo = el('div', 'mix-info');
-palette.append(mixSwatch, mixInfo);
+const knife = el('span', 'knife');
+knife.setAttribute('aria-hidden', 'true');
+const swatchWrap = el('div', 'swatch-wrap');
+swatchWrap.append(mixSwatch, knife);
+palette.append(swatchWrap, mixInfo);
+const nudgeRow = el('div', 'nudge-row');
+const nudgeBtn = el('button', 'btn nudge-btn');
+nudgeBtn.type = 'button';
+nudgeBtn.id = 'nudge';
+const nudgeText = el('p', 'nudge-text');
+nudgeText.setAttribute('role', 'status');
+nudgeText.setAttribute('aria-live', 'polite');
+nudgeRow.append(nudgeBtn, nudgeText);
 const tubes = el('div', 'tubes-grid');
 const tubeButtons = new Map<string, HTMLButtonElement>();
 const actions = el('div', 'actions');
@@ -139,14 +174,91 @@ compareBtn.id = 'compare';
 const applyBtn = el('button', 'btn btn-primary', 'Apply');
 for (const b of [undoBtn, clearBtn, compareBtn, applyBtn]) b.type = 'button';
 actions.append(undoBtn, clearBtn, compareBtn, applyBtn);
-right.append(palette, tubes, actions);
+right.append(palette, tubes, nudgeRow, actions);
 layout.append(left, right);
 
 const complete = el('section', 'complete');
 complete.hidden = true;
 
-const hint = el('p', 'keys-hint', 'Keys: 1–5 patch · Q W E R T Y tubes · A white · S black · Ctrl+Z undo · C clear · hold Space compare · Enter apply');
-app.append(header, layout, complete, hint);
+const hint = el('p', 'keys-hint', 'Keys: 1–5 patch · Q W E R T Y tubes · A white · S black · Ctrl+Z undo · C clear · hold Space compare · N nudge · Enter apply · M mute · Esc settings');
+const toast = el('div', 'toast');
+toast.setAttribute('role', 'status');
+toast.setAttribute('aria-live', 'polite');
+
+// Settings dialog (Esc or the gear).
+const dialog = el('dialog', 'settings');
+dialog.id = 'settings';
+dialog.setAttribute('aria-labelledby', 'settings-title');
+{
+  const h = el('h2', undefined, 'Settings');
+  h.id = 'settings-title';
+  const muteLabel = el('label', 'setting');
+  const muteBox = el('input');
+  muteBox.type = 'checkbox';
+  muteBox.id = 'set-mute';
+  muteLabel.append(muteBox, document.createTextNode(' Mute all sound (M)'));
+  const volLabel = el('label', 'setting setting-col');
+  volLabel.append(document.createTextNode('Volume'));
+  const vol = el('input');
+  vol.type = 'range';
+  vol.min = '0';
+  vol.max = '100';
+  vol.step = '5';
+  vol.id = 'set-volume';
+  volLabel.append(vol);
+  const labLabel = el('label', 'setting');
+  const labBox = el('input');
+  labBox.type = 'checkbox';
+  labBox.id = 'set-lab';
+  labLabel.append(labBox, document.createTextNode(' Show the numeric color difference (ΔL*, Δa*, Δb*, ΔE) after Apply'));
+  const note = el('p', 'cv-note', 'Color-vision note: this game is about color. If some colors are hard to tell apart, Nudges describe the direction in words, every tube has a glyph as well as a name, and the numeric readout above shows exactly how far off a patch was.');
+  const close = el('button', 'btn btn-primary', 'Close');
+  close.type = 'button';
+  close.id = 'settings-close';
+  dialog.append(h, muteLabel, volLabel, labLabel, note, close);
+  const sync = () => {
+    const s = getSettings();
+    muteBox.checked = s.muted;
+    vol.value = String(Math.round(s.volume * 100));
+    labBox.checked = s.labReadout;
+  };
+  muteBox.addEventListener('change', () => {
+    setMuted(muteBox.checked);
+    updateMuteBtn();
+  });
+  vol.addEventListener('input', () => setVolume(Number(vol.value) / 100));
+  labBox.addEventListener('change', () => {
+    setLabReadout(labBox.checked);
+    updateResult();
+    if (!complete.hidden) {
+      resultsShown = false;
+      updateComplete();
+    }
+  });
+  close.addEventListener('click', () => dialog.close());
+  dialog.addEventListener('click', (e) => {
+    if (e.target === dialog) dialog.close();
+  });
+  (dialog as HTMLDialogElement & { sync?: () => void }).sync = sync;
+}
+function openSettings(): void {
+  (dialog as HTMLDialogElement & { sync?: () => void }).sync?.();
+  if (!dialog.open) dialog.showModal();
+}
+gearBtn.addEventListener('click', openSettings);
+muteBtn.addEventListener('click', () => {
+  toggleMute();
+  updateMuteBtn();
+});
+function updateMuteBtn(): void {
+  const m = getSettings().muted;
+  muteBtn.textContent = m ? '🔇' : '🔊';
+  muteBtn.setAttribute('aria-label', m ? 'Unmute sound' : 'Mute sound');
+  muteBtn.setAttribute('aria-pressed', String(m));
+  muteBtn.title = (m ? 'Unmute' : 'Mute') + ' (M)';
+}
+
+app.append(header, layout, complete, hint, toast, dialog);
 
 // ------------------------------------------------------------------ rendering
 let base: Uint8ClampedArray | null = null;
@@ -157,6 +269,7 @@ function fills(): (string | null)[] {
 }
 
 function redraw(): void {
+  cancelWipe();
   const f = fills();
   if (comparing && game.dabs.length > 0 && game.applied[game.selected] === null) {
     f[game.selected] = mixHex(game.dabs);
@@ -215,11 +328,10 @@ function buildTubes(): void {
     b.type = 'button';
     b.dataset.pigment = id;
     const key = i < 6 ? TUBE_KEYS[i].toUpperCase() : id === 'white' ? 'A' : 'S';
-    const blob = el('span', 'tube-paint');
-    blob.style.background = srgbToHex(mixSrgb([{ pigment: id, count: 1 }]));
+    const hex = srgbToHex(mixSrgb([{ pigment: id, count: 1 }]));
     const name = el('span', 'tube-name', p.name);
     const k = el('span', 'tube-key', key);
-    b.append(blob, name, k);
+    b.append(tubeSvg(id, hex), name, k);
     b.setAttribute('aria-label', 'Add a dab of ' + p.name);
     b.addEventListener('click', () => dab(id));
     tubes.append(b);
@@ -241,7 +353,9 @@ function updatePalette(): void {
   for (const [id, c] of counts) {
     const chip = el('span', 'mix-chip');
     const dot = el('span', 'tube-paint small');
-    dot.style.background = srgbToHex(mixSrgb([{ pigment: id, count: 1 }]));
+    const hex = srgbToHex(mixSrgb([{ pigment: id, count: 1 }]));
+    dot.style.background = hex;
+    dot.append(glyphSvg(id, inkOn(hex)));
     chip.append(dot, document.createTextNode(c + ' ' + getPigment(id).name));
     list.append(chip);
   }
@@ -257,6 +371,11 @@ function updatePalette(): void {
   else if (applyArmed) applyBtn.textContent = 'Apply 1 dab?';
   else applyBtn.textContent = 'Apply';
   clearBtn.textContent = clearArmed ? 'Tap again to clear' : 'Clear';
+  const left = nudgesLeft(game);
+  nudgeBtn.textContent = 'Nudge · ' + left + '/' + NUDGES_PER_DAY;
+  nudgeBtn.disabled = done || !canNudge(game);
+  nudgeBtn.title = left === 0 ? 'No nudges left today' : 'A hint in words about which way your mix is off (N)';
+  nudgeRow.hidden = done;
   badges.forEach((b, i) => {
     b.classList.toggle('selected', i === game.selected);
     b.classList.toggle('done', game.applied[i] !== null);
@@ -280,6 +399,7 @@ function updateResult(): void {
     tgt.style.background = p.target.hex;
     sw.append(mine, document.createTextNode('Your mix'), tgt, document.createTextNode('Target'));
     result.append(sw);
+    if (getSettings().labReadout) result.append(el('div', 'lab-readout', labReadout(a.mix, p.target.lab, a.result.deltaE)));
   } else {
     result.append(el('div', 'result-title', 'Patch ' + p.index + ' of ' + painting.patches.length));
     result.append(el('div', 'result-hint', 'Mix paint to match the color around the patch. The match % shows after Apply.'));
@@ -299,7 +419,7 @@ function recordIfDailyComplete(): Meta | null {
     patchDeltaEs: game.applied.map((a) => a!.result.deltaE),
     patchDabs: game.applied.map((a) => Object.values(a!.mix).reduce((s, n) => s + n, 0)),
     recipeDabs: painting.patches.map((p) => p.target.dabs),
-    nudges: 0, // nudges arrive in M5
+    nudges: game.nudgesUsed,
     rank: rankFor(score),
     applied: game.applied.map((a) => ({ mix: { ...a!.mix }, hex: a!.hex, result: { ...a!.result } })),
   });
@@ -338,6 +458,7 @@ function updateComplete(): void {
     return;
   }
   renderResults(complete, game, {
+    labReadout: getSettings().labReadout,
     isPractice,
     date,
     meta: isPractice ? null : (recorded ?? loadMeta()),
@@ -385,7 +506,11 @@ function dab(id: string): void {
   disarm();
   stopCompare();
   if (addDab(game, id)) {
+    clearNudge();
+    sfxDab();
+    sfxKnife();
     updateAll();
+    splat(id);
   } else {
     flash(mixInfo, 'Palette full (12 dabs)');
   }
@@ -395,6 +520,7 @@ function undo(): void {
   if (!canEdit()) return;
   disarm();
   if (undoDab(game)) {
+    clearNudge();
     if (game.dabs.length === 0) stopCompare();
     updateAll();
   }
@@ -415,11 +541,14 @@ function clear(): void {
   disarm();
   stopCompare();
   clearDabs(game);
+  clearNudge();
   updateAll();
 }
 
 function select(i: number): void {
   if (!selectPatch(game, i)) return;
+  if (i !== lastSelected) clearNudge();
+  lastSelected = i;
   disarm();
   stopCompare();
   updateAll();
@@ -431,10 +560,31 @@ function apply(): void {
   const out = applyMix(game, applyArmed);
   if (out.ok) {
     disarm();
+    clearNudge();
+    const before = base;
     // Start the next patch from an empty palette.
     clearDabs(game);
     saveGame(game, storageKey);
-    updateAll();
+    const r = out.applied.result;
+    sfxWhoosh();
+    sfxChime(r.score);
+    if (r.visibility === 'Invisible') sfxBell();
+    const finished = isComplete(game);
+    if (finished) {
+      sfxPad();
+    }
+    if (finished && !reducedMotion() && before) {
+      // Let the fill-in wipe play on the painting before the results replace it.
+      updatePalette();
+      updateResult();
+      updateHeader();
+      const after = renderPainting(painting, { fills: fills() });
+      wipe(out.index, before, after, () => updateAll());
+    } else {
+      updateAll();
+      if (before && !reducedMotion()) wipe(out.index, before, base!, () => drawSelection());
+    }
+    if (r.visibility === 'Invisible' && !reducedMotion()) sparkle(out.index);
     return;
   }
   if (out.reason === 'needs-confirm') {
@@ -448,6 +598,115 @@ function apply(): void {
   }
   // 'already-applied' (e.g. a fast double tap) and 'empty' do nothing.
 }
+
+// ------------------------------------------------------------------ nudges
+let lastSelected = game.selected;
+
+function clearNudge(): void {
+  nudgeText.textContent = '';
+  nudgeText.classList.remove('shown');
+}
+
+function nudge(): void {
+  if (!canEdit()) return;
+  const n = useNudge(game);
+  if (!n) {
+    if (nudgesLeft(game) === 0) flash(mixInfo, 'No nudges left today');
+    return;
+  }
+  saveGame(game, storageKey);
+  nudgeText.textContent = '💡 ' + n.text;
+  nudgeText.classList.add('shown');
+  nudgeText.dataset.axis = n.axis;
+  updatePalette();
+}
+nudgeBtn.addEventListener('click', nudge);
+
+function labReadout(mix: Record<string, number>, target: Lab, deltaE: number): string {
+  const m = mixLab(mix);
+  const f = (v: number) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1);
+  return 'ΔL* ' + f(m.L - target.L) + ' · Δa* ' + f(m.a - target.a) + ' · Δb* ' + f(m.b - target.b) + ' · ΔE00 ' + deltaE.toFixed(2);
+}
+
+// ------------------------------------------------------------------ juice
+let wipeFrame = 0;
+function cancelWipe(): void {
+  if (wipeFrame) cancelAnimationFrame(wipeFrame);
+  wipeFrame = 0;
+  delete stage.dataset.wiping;
+}
+
+/** 600 ms brush wipe revealing the newly painted patch, left to right with a ragged edge. */
+function wipe(index: number, before: Uint8ClampedArray, after: Uint8ClampedArray, done: () => void): void {
+  cancelWipe();
+  const p = painting.patches[index];
+  const x0 = Math.max(0, p.x - p.radius - 2);
+  const x1 = Math.min(painting.width, p.x + p.radius + 2);
+  const y0 = Math.max(0, p.y - p.radius - 2);
+  const y1 = Math.min(painting.height, p.y + p.radius + 2);
+  const w = painting.width;
+  const beforeImg = new ImageData(before as Uint8ClampedArray<ArrayBuffer>, w, painting.height);
+  const afterImg = new ImageData(after as Uint8ClampedArray<ArrayBuffer>, w, painting.height);
+  const start = performance.now();
+  const step = (now: number) => {
+    const t = Math.min(1, (now - start) / 600);
+    const ease = 1 - (1 - t) * (1 - t);
+    ctx.putImageData(beforeImg, 0, 0, x0, y0, x1 - x0, y1 - y0);
+    const span = x1 - x0 + 16;
+    for (let y = y0; y < y1; y++) {
+      const jag = Math.sin(y * 0.9) * 4 + Math.sin(y * 0.37) * 3;
+      const cut = Math.round(x0 - 8 + span * ease + jag);
+      if (cut > x0) ctx.putImageData(afterImg, 0, 0, x0, y, Math.min(cut, x1) - x0, 1);
+    }
+    if (t < 1) wipeFrame = requestAnimationFrame(step);
+    else {
+      wipeFrame = 0;
+      delete stage.dataset.wiping;
+      ctx.putImageData(afterImg, 0, 0, x0, y0, x1 - x0, y1 - y0);
+      done();
+    }
+  };
+  stage.dataset.wiping = '1';
+  wipeFrame = requestAnimationFrame(step);
+}
+
+/** Soft sparkle over an Invisible patch. */
+function sparkle(index: number): void {
+  const p = painting.patches[index];
+  const box = el('div', 'sparkle');
+  box.style.left = (p.x / painting.width) * 100 + '%';
+  box.style.top = (p.y / painting.height) * 100 + '%';
+  for (let k = 0; k < 8; k++) {
+    const s = el('span');
+    const a = (k / 8) * Math.PI * 2;
+    s.style.setProperty('--dx', Math.cos(a) * (28 + (k % 3) * 8) + 'px');
+    s.style.setProperty('--dy', Math.sin(a) * (28 + (k % 3) * 8) + 'px');
+    s.style.animationDelay = k * 40 + 'ms';
+    box.append(s);
+  }
+  stage.append(box);
+  window.setTimeout(() => box.remove(), 1400);
+}
+
+/** Dab splat on the palette swatch plus the 300 ms knife swirl. */
+function splat(id: string): void {
+  if (reducedMotion()) return;
+  const drop = el('span', 'splat');
+  drop.style.background = srgbToHex(mixSrgb([{ pigment: id, count: 1 }]));
+  swatchWrap.append(drop);
+  window.setTimeout(() => drop.remove(), 450);
+  swatchWrap.classList.remove('stir');
+  void swatchWrap.offsetWidth;
+  swatchWrap.classList.add('stir');
+}
+
+function showToast(text: string): void {
+  toast.textContent = text;
+  toast.classList.add('shown');
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => toast.classList.remove('shown'), 1400);
+}
+let toastTimer = 0;
 
 function startCompare(): void {
   if (comparing || game.dabs.length === 0 || game.applied[game.selected] !== null || isComplete(game)) return;
@@ -526,6 +785,25 @@ stage.addEventListener('contextmenu', (e) => e.preventDefault());
 let spaceHeld = false;
 window.addEventListener('keydown', (e) => {
   if (e.altKey) return;
+  const tag = (e.target as HTMLElement).tagName;
+  if (!e.ctrlKey && !e.metaKey && !e.repeat && tag !== 'INPUT') {
+    if (e.key === 'Escape') {
+      if (!dialog.open) {
+        e.preventDefault();
+        openSettings();
+      }
+      return;
+    }
+    if (e.key.toLowerCase() === 'm') {
+      e.preventDefault();
+      const m = toggleMute();
+      updateMuteBtn();
+      (dialog as HTMLDialogElement & { sync?: () => void }).sync?.();
+      showToast(m ? 'Sound muted' : 'Sound on');
+      return;
+    }
+  }
+  if (dialog.open) return;
   // On the Results screen the play keys do nothing (Space scrolls normally).
   if (!complete.hidden) return;
   const key = e.key;
@@ -566,6 +844,10 @@ window.addEventListener('keydown', (e) => {
     dab(game.painting.pigments[ti]);
     return;
   }
+  if (k === 'n') {
+    nudge();
+    return;
+  }
   if (k === 'a') dab('white');
   else if (k === 's') dab('black');
   else if (k === 'c') clear();
@@ -581,8 +863,12 @@ window.addEventListener('blur', () => {
   stopCompare();
 });
 
+// Audio may start only after the first user gesture.
+for (const ev of ['pointerdown', 'keydown', 'touchend'] as const) window.addEventListener(ev, unlockAudio, { capture: true });
+
 // ------------------------------------------------------------------ start
 let initialPaintDone = false;
+updateMuteBtn();
 placeBadges();
 buildTubes();
 updateAll();

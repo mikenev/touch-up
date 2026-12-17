@@ -6,6 +6,7 @@ import { ciede2000, linearRgbToLab, srgbToHex } from './color';
 import type { Painting } from './generator';
 import { MAX_DABS, getPigment, mixLinear, mixSrgb, totalDabs, type Dab } from './mix';
 import { scorePatch, meanScore, type PatchResult } from './scoring';
+import { NUDGES_PER_DAY, nudgeFor, type Nudge } from './nudge';
 
 export interface AppliedPatch {
   /** The player's mix, as pigment id -> dab count. */
@@ -23,6 +24,8 @@ export interface GameState {
   dabs: string[];
   /** Applied patches by patch index; null while unapplied. */
   applied: (AppliedPatch | null)[];
+  /** Nudges used on this painting (max NUDGES_PER_DAY). */
+  nudgesUsed: number;
 }
 
 export type ApplyOutcome =
@@ -30,7 +33,7 @@ export type ApplyOutcome =
   | { ok: false; reason: 'already-applied' | 'empty' | 'needs-confirm' };
 
 export function createGame(painting: Painting): GameState {
-  return { painting, selected: 0, dabs: [], applied: painting.patches.map(() => null) };
+  return { painting, selected: 0, dabs: [], applied: painting.patches.map(() => null), nudgesUsed: 0 };
 }
 
 export function isComplete(g: GameState): boolean {
@@ -120,4 +123,27 @@ export function dailyScore(g: GameState): number | null {
 
 export function pigmentName(id: string): string {
   return getPigment(id).name;
+}
+
+/** Nudges still available on this painting. */
+export function nudgesLeft(g: GameState): number {
+  return Math.max(0, NUDGES_PER_DAY - g.nudgesUsed);
+}
+
+/** True when a nudge can be used now: mix on the palette, patch not applied, nudges left. */
+export function canNudge(g: GameState): boolean {
+  return g.dabs.length > 0 && g.applied[g.selected] === null && nudgesLeft(g) > 0;
+}
+
+/** Uses one nudge on the current mix vs the selected patch's target. Returns null when not allowed. */
+export function useNudge(g: GameState): Nudge | null {
+  if (!canNudge(g)) return null;
+  g.nudgesUsed++;
+  const mix = linearRgbToLab(mixLinear(dabRecipe(g.dabs)));
+  return nudgeFor(mix, g.painting.patches[g.selected].target.lab);
+}
+
+/** Lab of an applied (or any) mix, for the optional delta readout. */
+export function mixLab(mix: Record<string, number>) {
+  return linearRgbToLab(mixLinear(Object.entries(mix).map(([pigment, count]) => ({ pigment, count }))));
 }
