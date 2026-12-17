@@ -102,7 +102,28 @@ function applyGain(): void {
   if (master && ctx) master.gain.setTargetAtTime(settings.muted ? 0 : settings.volume, ctx.currentTime, 0.01);
 }
 
-/** Reserves a voice; returns false when muted, locked or at the cap. */
+/** A sounding voice: its last-ending source node, so it can be cut short. */
+interface Voice {
+  name: SfxName;
+  node: AudioScheduledSourceNode | null;
+  stops: AudioScheduledSourceNode[];
+}
+const voices: Voice[] = [];
+let pending: Voice | null = null;
+
+function drop(v: Voice): void {
+  const i = voices.indexOf(v);
+  if (i < 0) return;
+  voices.splice(i, 1);
+  debug.active = voices.length;
+}
+
+/**
+ * Reserves a voice; returns false when muted, locked or at the cap. At most
+ * MAX_VOICES sound at once. Dabs and knife swishes are dropped at the cap; the
+ * Apply and results sounds (whoosh, chime, bell, pad) instead steal the oldest
+ * dab or knife voice, so rapid dabbing can never silence them.
+ */
 function voice(name: SfxName, freq?: number): boolean {
   if (settings.muted || settings.volume <= 0) {
     log(name, 'muted', freq);
@@ -112,20 +133,43 @@ function voice(name: SfxName, freq?: number): boolean {
     log(name, 'locked', freq);
     return false;
   }
-  if (debug.active >= MAX_VOICES) {
-    log(name, 'capped', freq);
-    return false;
+  if (voices.length >= MAX_VOICES) {
+    const minor = name === 'dab' || name === 'knife';
+    const victim = minor ? undefined : voices.find((v) => v.name === 'dab' || v.name === 'knife') ?? voices[0];
+    if (!victim) {
+      log(name, 'capped', freq);
+      return false;
+    }
+    for (const n of victim.stops) {
+      try {
+        n.onended = null;
+        n.stop();
+      } catch {
+        /* already stopped */
+      }
+    }
+    drop(victim);
   }
-  debug.active++;
+  pending = { name, node: null, stops: [] };
+  voices.push(pending);
+  debug.active = voices.length;
   debug.maxActive = Math.max(debug.maxActive, debug.active);
   log(name, 'played', freq);
   return true;
 }
 
+/** Registers a source node with the voice being built. */
+function track(node: AudioScheduledSourceNode): void {
+  pending?.stops.push(node);
+}
+
+/** The voice ends when its last-ending node does. */
 function release(node: AudioScheduledSourceNode): void {
-  node.onended = () => {
-    debug.active = Math.max(0, debug.active - 1);
-  };
+  const v = pending;
+  pending = null;
+  if (!v) return;
+  v.node = node;
+  node.onended = () => drop(v);
 }
 
 function noiseBurst(name: SfxName, dur: number, filterType: BiquadFilterType, from: number, to: number, gain: number, q = 1): void {
@@ -146,24 +190,8 @@ function noiseBurst(name: SfxName, dur: number, filterType: BiquadFilterType, fr
   src.connect(f).connect(g).connect(master!);
   release(src);
   src.start(t, Math.random() * 0.3);
+  track(src);
   src.stop(t + dur + 0.02);
-}
-
-function tone(name: SfxName, freq: number, start: number, dur: number, gain: number, type: OscillatorType = 'sine'): void {
-  if (!voice(name, freq)) return;
-  const c = ctx!;
-  const t = c.currentTime + start;
-  const o = c.createOscillator();
-  o.type = type;
-  o.frequency.setValueAtTime(freq, t);
-  const g = c.createGain();
-  g.gain.setValueAtTime(0.0001, t);
-  g.gain.exponentialRampToValueAtTime(gain, t + 0.01);
-  g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  o.connect(g).connect(master!);
-  release(o);
-  o.start(t);
-  o.stop(t + dur + 0.02);
 }
 
 /** Soft wet plip: filtered noise burst, 80 ms, pitch varies ±10%. */
@@ -187,16 +215,42 @@ export function chimeBase(score: number): number {
   return 330 * Math.pow(2, Math.min(100, Math.max(0, score)) / 100);
 }
 
-/** Rising 3-note chime after Apply; higher scores ring higher. */
-export function sfxChime(score: number): void {
-  const base = chimeBase(score);
-  [1, 1.25, 1.5].forEach((m, i) => tone('chime', base * m, 0.35 + i * 0.11, 0.5, 0.22, 'triangle'));
+/** Several partials as one voice. */
+function notes(name: SfxName, parts: [freq: number, start: number, dur: number, gain: number][], type: OscillatorType): void {
+  if (!voice(name, parts[0][0])) return;
+  const c = ctx!;
+  let last: OscillatorNode | null = null;
+  let lastEnd = -1;
+  for (const [freq, start, dur, gain] of parts) {
+    const t = c.currentTime + start;
+    const o = c.createOscillator();
+    o.type = type;
+    o.frequency.setValueAtTime(freq, t);
+    const g = c.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g).connect(master!);
+    o.start(t);
+    track(o);
+    o.stop(t + dur + 0.02);
+    if (start + dur > lastEnd) {
+      lastEnd = start + dur;
+      last = o;
+    }
+  }
+  if (last) release(last);
 }
 
-/** Gentle bell sparkle for an Invisible patch. */
+/** Rising 3-note chime after Apply (one voice); higher scores ring higher. */
+export function sfxChime(score: number): void {
+  const base = chimeBase(score);
+  notes('chime', [1, 1.25, 1.5].map((m, i) => [base * m, 0.35 + i * 0.11, 0.5, 0.22] as [number, number, number, number]), 'triangle');
+}
+
+/** Gentle bell sparkle for an Invisible patch (one voice). */
 export function sfxBell(): void {
-  tone('bell', 1568, 0.75, 1.2, 0.12, 'sine');
-  tone('bell', 2349, 0.8, 0.9, 0.06, 'sine');
+  notes('bell', [[1568, 0.75, 1.2, 0.12], [2349, 0.8, 0.9, 0.06]], 'sine');
 }
 
 /** Warm 2-chord pad sting on the results. */
@@ -226,6 +280,7 @@ export function sfxPad(): void {
       g.gain.value = 0.08;
       o.connect(g).connect(lp);
       o.start(t + ci * 1.1);
+      track(o);
       o.stop(t + (ci === 0 ? 1.25 : 2.7));
       last = o;
     }

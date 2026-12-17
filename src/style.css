@@ -199,7 +199,7 @@ header.top p.sub { color: #e2d4bd; margin-bottom: 8px; }
 .top-tools { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
 .icon-btn { font-size: 20px; line-height: 1; padding: 6px 10px; }
 .practice-restart { margin-top: 0; font-size: 13px; }
-.keys-hint { color: #d8c9b1; }
+.keys-hint { color: #eee4d3; }
 
 /* Easel: wooden frame with a ledge under the painting. */
 .stage {
