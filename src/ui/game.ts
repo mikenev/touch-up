@@ -350,7 +350,8 @@ function updateComplete(): void {
 function updateHeader(): void {
   subtitle.textContent =
     (isPractice ? 'Practice' : 'Daily · ' + date) + ' · ' + THEME_NAMES[painting.theme] + ' · ' +
-    appliedCount(game) + '/' + painting.patches.length + ' patches';
+    (!isPractice && !isComplete(game) && isDailyLocked(loadMeta(), date) ? painting.patches.length : appliedCount(game)) +
+    '/' + painting.patches.length + ' patches';
 }
 
 function updateAll(): void {

@@ -15,7 +15,10 @@ function keyForIn(p, pigment) {
 
 const base = process.argv[2] ?? 'http://localhost:4173/';
 const chrome = process.env.CHROME ?? '/usr/bin/google-chrome';
-const DATE = '2026-12-17';
+// Use future dates so the displayed streak (measured against the real today) never lapses while the suite runs.
+const localToday = (() => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); })();
+const shift = (date, n) => { const [y, m, d] = date.split('-').map(Number); const t = new Date(Date.UTC(y, m - 1, d + n)); return t.toISOString().slice(0, 10); };
+const DATE = shift(localToday, 10);
 const painting = generateDaily(DATE);
 
 let passed = 0;
@@ -113,7 +116,7 @@ async function run(profile) {
         recipes.join(' | '),
       );
       const share = await page.$eval('#share-text', (e) => e.textContent);
-      check(tag + 'share text format', share === 'Touch-Up 2026-12-17 — 100.0% Master Restorer\n🟩🟩🟩🟩🟩', JSON.stringify(share));
+      check(tag + 'share text format', share === 'Touch-Up ' + DATE + ' — 100.0% Master Restorer\n🟩🟩🟩🟩🟩', JSON.stringify(share));
 
       // slider starts centered
       check(tag + 'slider starts at 50', (await sliderPos(page)) === 50);
@@ -212,6 +215,7 @@ async function run(profile) {
       // streaks across days, with ?date as the mocked clock
       await page.evaluate(() => localStorage.clear());
       const playDay = async (d) => {
+        d = shift(DATE, d);
         await page.goto(base + '?date=' + d, { waitUntil: 'networkidle0' });
         await page.waitForSelector('body[data-ready="1"]');
         const p = generateDailyFor(d);
@@ -224,18 +228,18 @@ async function run(profile) {
         const vals = await page.$$eval('.stat-value', (e) => e.map((x) => x.textContent));
         return vals;
       };
-      const s1 = await playDay('2026-12-15');
-      const s2 = await playDay('2026-12-16');
-      const s3 = await playDay('2026-12-18');
-      // 12-15 is two days before the real today, so its displayed (current) streak has lapsed to 0; the stored streak is 1.
-      check(tag + 'streak grows on consecutive days', s1[1] === '0' && s2[1] === '2', s1.join(',') + ' / ' + s2.join(','));
+      const s1 = await playDay(-2);
+      const s2 = await playDay(-1);
+      const s3 = await playDay(1);
+      // All three dates are after the real today, so the displayed streak equals the stored streak.
+      check(tag + 'streak grows on consecutive days', s1[1] === '1' && s2[1] === '2', s1.join(',') + ' / ' + s2.join(','));
       check(tag + 'streak resets after a missed day, best streak kept', s3[1] === '1' && s3[2] === '2' && s3[0] === '3', s3.join(','));
       await page.evaluate(() => localStorage.clear());
       await page.goto(base + '?date=' + DATE, { waitUntil: 'networkidle0' });
       await page.waitForSelector('body[data-ready="1"]');
       await playAll(page, profile);
       // next day is a fresh puzzle
-      await page.goto(base + '?date=2026-12-18', { waitUntil: 'networkidle0' });
+      await page.goto(base + '?date=' + shift(DATE, 1), { waitUntil: 'networkidle0' });
       await page.waitForSelector('body[data-ready="1"]');
       check(tag + 'the next day is a fresh puzzle', (await page.$eval('.layout', (e) => !e.hidden)) && (await page.$('.results')) === null);
 

@@ -319,9 +319,19 @@ export function renderLockedSummary(root: HTMLElement, date: string, meta: Meta,
     const status = el('span', 'share-status');
     status.setAttribute('role', 'status');
     shareBtn.addEventListener('click', async () => {
-      status.textContent = (await copyText(text)) ? 'Copied!' : 'Copy failed. Select the text below to copy it.';
+      const ok = await copyText(text);
+      status.textContent = ok ? 'Copied!' : 'Copy failed. Select the text below to copy it.';
+      if (!ok) {
+        const range = document.createRange();
+        range.selectNodeContents(pre);
+        const sel = window.getSelection();
+        sel?.removeAllRanges();
+        sel?.addRange(range);
+      }
     });
-    share.append(shareBtn, status, el('pre', 'share-text', text));
+    const pre = el('pre', 'share-text', text);
+    pre.id = 'share-text';
+    share.append(shareBtn, status, pre);
     root.append(share);
   }
   root.append(statsBlock(meta, date, rec ? score : null));
