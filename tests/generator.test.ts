@@ -36,6 +36,7 @@ describe('determinism', () => {
     expect(JSON.stringify(generatePractice('abc'))).toBe(JSON.stringify(generatePractice('abc')));
     expect(JSON.stringify(generatePractice('abc'))).not.toBe(JSON.stringify(generatePractice('abd')));
     expect(generatePractice('abc').mode).toBe('practice');
+    expect(JSON.stringify(generatePractice('2026-12-17').patches)).not.toBe(JSON.stringify(generateDaily('2026-12-17').patches));
   });
 });
 
@@ -141,6 +142,8 @@ describe('targets and recipes (4.3)', () => {
   it('tiers ramp for practice sizes too', () => {
     expect([0, 1, 2, 3, 4].map((i) => tierFor(i, 5))).toEqual([1, 1, 2, 2, 3]);
     expect([0, 1, 2].map((i) => tierFor(i, 3))).toEqual([1, 2, 3]);
+    expect(tierFor(0, 1)).toBe(1);
+    expect([0, 1].map((i) => tierFor(i, 2))).toEqual([1, 2]);
     expect([0, 1, 2, 3, 4, 5, 6, 7].map((i) => tierFor(i, 8))).toEqual([1, 1, 1, 2, 2, 2, 2, 3]);
     for (const n of [3, 5, 8]) {
       const p = generatePractice('size' + n, n);

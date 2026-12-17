@@ -90,9 +90,10 @@ describe('brush texture is luminance-only and subtle', () => {
     let worstXy = 0;
     let worstChromaDe = 0;
     let worstDe = 0;
-    for (let r = 20; r <= 255; r += 15)
-      for (let g = 20; g <= 255; g += 15)
-        for (let b = 20; b <= 255; b += 15)
+    const levels = [20, 35, 50, 65, 80, 95, 110, 125, 140, 155, 170, 185, 200, 215, 230, 245, 250, 255];
+    for (const r of levels)
+      for (const g of levels)
+        for (const b of levels)
           for (const f of [0.95, 0.97, 1.03, 1.05]) {
             const base: [number, number, number] = [r, g, b];
             const out = scaleLuminance(base, f);
@@ -117,6 +118,33 @@ describe('brush texture is luminance-only and subtle', () => {
     expect(worstXy).toBeLessThan(0.008);
     expect(worstChromaDe).toBeLessThan(1.2);
     expect(worstDe).toBeLessThan(2.5);
+  });
+});
+
+describe('texture in the rendered painting', () => {
+  it('changes lightness only, and leaves the clear discs untouched', { timeout: 60000 }, () => {
+    let changed = 0;
+    let worstChroma = 0;
+    for (let i = 0; i < 10; i++) {
+      const p = generateDaily(addDays('2026-12-17', i * 3));
+      const plain = renderPainting(p, { noTexture: true });
+      const tex = renderPainting(p);
+      for (let y = 0; y < p.height; y++)
+        for (let x = 0; x < p.width; x++) {
+          const k = (y * p.width + x) * 4;
+          if (plain[k] === tex[k] && plain[k + 1] === tex[k + 1] && plain[k + 2] === tex[k + 2]) continue;
+          // Pixels inside a clear disc must never be touched by the texture.
+          for (const pt of p.patches) expect(Math.hypot(x - pt.x, y - pt.y) > clearRadius(pt)).toBe(true);
+          changed++;
+          if (changed % 7 !== 0) continue; // sample the chroma check
+          const la = linearRgbToLab(srgbToLinear({ r: plain[k] / 255, g: plain[k + 1] / 255, b: plain[k + 2] / 255 }));
+          const lb = linearRgbToLab(srgbToLinear({ r: tex[k] / 255, g: tex[k + 1] / 255, b: tex[k + 2] / 255 }));
+          worstChroma = Math.max(worstChroma, ciede2000(la, { L: la.L, a: lb.a, b: lb.b }));
+        }
+    }
+    console.log('rendered texture: ' + changed + ' pixels changed, worst chroma/hue-only dE00 ' + worstChroma.toFixed(3));
+    expect(changed).toBeGreaterThan(10 * 600 * 400 * 0.3);
+    expect(worstChroma).toBeLessThan(1.2);
   });
 });
 

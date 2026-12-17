@@ -25,7 +25,7 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: 
 function link(label: string, query: Record<string, string>): HTMLAnchorElement {
   const a = el('a', 'nav-link', label);
   const q = new URLSearchParams(query);
-  if (params.get('repaired')) q.set('repaired', '1');
+  if (params.get('repaired') === '1') q.set('repaired', '1');
   a.href = '?' + q.toString();
   return a;
 }
@@ -37,7 +37,8 @@ function recipeText(p: Painting['patches'][number]): string {
 const practice = params.get('practice');
 const dateParam = params.get('date');
 const date = dateParam && isValidDateString(dateParam) ? dateParam : localDateString();
-const patchCount = Number(params.get('patches') ?? 5);
+const patchParam = Number(params.get('patches') ?? 5);
+const patchCount = Number.isInteger(patchParam) && patchParam >= 1 && patchParam <= 8 ? patchParam : 5;
 const repaired = params.get('repaired') === '1';
 
 const t0 = performance.now();

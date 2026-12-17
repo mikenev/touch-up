@@ -106,14 +106,27 @@ class StrokeTexture {
   }
 }
 
-/** Applies a luminance-only factor to an 8-bit sRGB pixel. */
+/**
+ * Scales the linear R, G and B of the pixel at byte offset i by the same
+ * factor f, in place. If that would clip a channel at 1, f is lowered so the
+ * brightest channel just reaches 1; clipping one channel would shift the hue.
+ */
+export function scaleLuminanceAt(buf: Uint8ClampedArray, i: number, f: number): void {
+  const r = LIN[buf[i]];
+  const g = LIN[buf[i + 1]];
+  const b = LIN[buf[i + 2]];
+  const max = r > g ? (r > b ? r : b) : g > b ? g : b;
+  if (max * f > 1) f = 1 / max;
+  buf[i] = ENC[(r * f * ENC_SIZE + 0.5) | 0];
+  buf[i + 1] = ENC[(g * f * ENC_SIZE + 0.5) | 0];
+  buf[i + 2] = ENC[(b * f * ENC_SIZE + 0.5) | 0];
+}
+
+/** Applies a luminance-only factor to an 8-bit sRGB pixel (same code path as the renderer). */
 export function scaleLuminance(c: RGB, f: number): RGB {
-  const out: RGB = [0, 0, 0];
-  for (let k = 0; k < 3; k++) {
-    const v = Math.min(1, Math.max(0, LIN[c[k]] * f));
-    out[k] = ENC[Math.round(v * ENC_SIZE)];
-  }
-  return out;
+  const px = new Uint8ClampedArray([c[0], c[1], c[2], 255]);
+  scaleLuminanceAt(px, 0, f);
+  return [px[0], px[1], px[2]];
 }
 
 /** Radius of the patch outline at an angle. */
@@ -205,14 +218,7 @@ export function renderPainting(p: Painting, opts: RenderOptions = {}): Uint8Clam
           }
         }
         if (skip) continue;
-        const f = tex.factor(x, y);
-        const i = (y * w + x) * 4;
-        let v = LIN[buf[i]] * f;
-        buf[i] = ENC[((v > 1 ? 1 : v) * ENC_SIZE + 0.5) | 0];
-        v = LIN[buf[i + 1]] * f;
-        buf[i + 1] = ENC[((v > 1 ? 1 : v) * ENC_SIZE + 0.5) | 0];
-        v = LIN[buf[i + 2]] * f;
-        buf[i + 2] = ENC[((v > 1 ? 1 : v) * ENC_SIZE + 0.5) | 0];
+        scaleLuminanceAt(buf, (y * w + x) * 4, tex.factor(x, y));
       }
     }
   }

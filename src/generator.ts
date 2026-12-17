@@ -127,7 +127,8 @@ export function generatePractice(seed: string, patchCount = DAILY_PATCHES): Pain
 
 /** Difficulty tier of patch i (0-based) out of n: 2 pigments, 3 pigments, then 3-4 with White or Black. */
 export function tierFor(i: number, n: number): Tier {
-  if (n >= 3 && i === n - 1) return 3;
+  if (n < 3) return i === 0 ? 1 : 2;
+  if (i === n - 1) return 3;
   return (i + 1) / n <= 0.4 ? 1 : 2;
 }
 

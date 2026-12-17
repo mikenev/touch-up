@@ -16,16 +16,19 @@ function fingerprint(query) {
   const html = execFileSync(chrome, [
     '--headless=new', '--no-sandbox', '--disable-gpu', '--virtual-time-budget=5000', '--dump-dom', base + '?' + query,
   ], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
-  const m = /data-json-hash="([0-9a-f]+)" data-pixel-hash="([0-9a-f]+)"/.exec(html);
-  if (!m) throw new Error('No fingerprint in page for ' + query);
-  return { json: m[1], pixels: m[2] };
+  const json = /data-json-hash="([0-9a-f]+)"/.exec(html);
+  const pixels = /data-pixel-hash="([0-9a-f]+)"/.exec(html);
+  if (!json || !pixels) throw new Error('No fingerprint in page for ' + query);
+  return { json: json[1], pixels: pixels[1] };
 }
 
 let failures = 0;
 let checks = 0;
 for (const g of golden) {
-  const [, kind, a, b] = /^(daily|practice):([^:]+)(?::(\d+))?$/.exec(g.key);
-  const q = kind === 'daily' ? 'date=' + a : 'practice=' + a + '&patches=' + b;
+  const m = /^(daily|practice):([^:]+)(?::(\d+))?$/.exec(g.key);
+  if (!m) throw new Error('Unrecognized fixture key: ' + g.key);
+  const [, kind, a, b] = m;
+  const q = kind === 'daily' ? 'date=' + a : 'practice=' + encodeURIComponent(a) + (b ? '&patches=' + b : '');
   for (let run = 1; run <= 2; run++) {
     const f = fingerprint(q);
     const r = fingerprint(q + '&repaired=1');
