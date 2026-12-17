@@ -85,4 +85,21 @@ The static site is written to `dist/`.
 - `src/meta.ts`: versioned localStorage document `touch-up:meta` (version 1) holding stats (games played, streak, best streak, score sum for the average, 10-bucket histogram, last played date), the six achievements (tracked only; no panel yet) and the completed dailies. Empty, corrupt or unversioned data is replaced or migrated field by field.
 - Daily lock: finishing a daily records it once. Reloading that day shows the locked Results, rebuilt from the record if the day's save is missing. The next day is a fresh puzzle.
 - Practice (`?practice`): never recorded in stats, streaks or achievements, never locked, and restartable with "New practice painting" in the header or on the results.
-- `npm run test:e2e` runs the M3 suite (`tools/e2e.mjs`) and the M4 suite (`tools/e2e-m4.mjs`).
+- `tools/e2e-m4.mjs` is the M4 E2E suite.
+
+## Polish (M5)
+
+- Art: a late-night studio around a wooden easel, a porcelain palette, flat paint tubes with original labels (each has a glyph and a name), paper panels and a vermilion accent. The generator (version 2) builds theme scenery (hills and trees, boats and headlands, mesas and cacti, a dark city skyline, color-field blocks) around the patches. The paint around each patch is still exactly the target color and the brush texture is luminance-only.
+- Juice: a dab splat, a 300 ms palette-knife swirl, a 600 ms fill-in wipe on Apply and a sparkle on an Invisible patch.
+- Audio (`src/audio.ts`): synthesized with Web Audio only. Dab plip, knife swish, brush whoosh, a 3-note chime that rises with the score, a bell for Invisible and a pad sting on the results. Nothing is created before the first tap or key. At most 8 voices sound at once; the Apply and results sounds take over the oldest dab voice when needed.
+- Settings (⚙, or Esc): mute (also the 🔊 button or M), volume, an optional Lab readout (ΔE, ΔL*, Δa*, Δb* after Apply and on the results) and a color-vision note. Stored in `touch-up:settings`.
+- Nudges (`src/nudge.ts`, N or the Nudge button): 2 per day, before Apply. Each one names the biggest of ΔL*, Δa* and Δb* in plain words, e.g. "Much too dark. It needs to be lighter." Using one adds 💡 to the share card.
+- `prefers-reduced-motion` turns off the swirl, splat, sparkle, wipe and transitions.
+- Keys: 1–5 patch · Q W E R T Y tubes · A white · S black · Backspace or Ctrl+Z undo · C clear · hold Space compare · N nudge · Enter apply · M mute · Esc settings.
+
+## E2E
+
+With the preview running (`npm run build && npx vite preview --port 4173 &`):
+
+- `npm run test:e2e` runs the M3, M4 and M5 suites in headless Chrome (`tools/e2e.mjs`, `tools/e2e-m4.mjs`, `tools/e2e-m5.mjs`). The M5 suite covers audio, settings, nudges, reduced motion, the four layouts and text contrast, the build served under a `/touch-up/` subpath, bundle size, memory over 20 practice rounds and frame rate under a 4× CPU throttle.
+- `tools/e2e-cross.mjs` runs in Firefox, WebKit, and iPhone 13, iPad and Pixel 7 emulation with Playwright. Playwright is not a project dependency: `npm i --no-save playwright && npx playwright install --with-deps firefox webkit`, then `node tools/e2e-cross.mjs` (or set `PLAYWRIGHT_PATH` to a folder where it is installed).
