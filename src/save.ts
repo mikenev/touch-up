@@ -4,6 +4,7 @@
  */
 import type { GameState, AppliedPatch } from './game';
 import { hashText } from './rng';
+import { NUDGES_PER_DAY } from './nudge';
 
 export const SAVE_VERSION = 1;
 const PREFIX = 'touch-up:v1:';
@@ -14,6 +15,8 @@ export interface SavedGame {
   /** Hash of every patch's recipe, to detect a changed generator without storing the solutions. */
   targets: string;
   applied: (AppliedPatch | null)[];
+  /** Nudges used (added in M5; older saves have none). */
+  nudges?: number;
 }
 
 export interface StorageLike {
@@ -40,7 +43,7 @@ function defaultStorage(): StorageLike | null {
 
 export function saveGame(g: GameState, key: string, storage: StorageLike | null = defaultStorage()): void {
   if (!storage) return;
-  const data: SavedGame = { version: SAVE_VERSION, key, targets: targetFingerprint(g), applied: g.applied };
+  const data: SavedGame = { version: SAVE_VERSION, key, targets: targetFingerprint(g), applied: g.applied, nudges: g.nudgesUsed };
   try {
     storage.setItem(key, JSON.stringify(data));
   } catch {
@@ -84,6 +87,10 @@ export function restoreGame(g: GameState, key: string, storage: StorageLike | nu
       return a;
     });
     let any = false;
+    if (typeof data.nudges === 'number' && Number.isInteger(data.nudges) && data.nudges > 0) {
+      g.nudgesUsed = Math.min(NUDGES_PER_DAY, data.nudges);
+      any = true;
+    }
     entries.forEach((a, i) => {
       if (a === null) return;
       g.applied[i] = a;

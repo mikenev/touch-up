@@ -3,7 +3,10 @@
  * with the recipe reveal, share text, and stats for dailies.
  */
 import type { GameState } from '../game';
-import { dailyScore } from '../game';
+import { dailyScore, mixLab } from '../game';
+import { glyphSvg, inkOn } from './tubes';
+import { mixSrgb } from '../mix';
+import { srgbToHex } from '../color';
 import { getPigment } from '../mix';
 import { renderPainting } from '../render';
 import { THEME_NAMES, localDateString } from '../daily';
@@ -18,6 +21,8 @@ export interface ResultsOptions {
   meta: Meta | null;
   onPracticeAgain?: () => void;
   onPlayPractice?: () => void;
+  /** Show the numeric Lab difference per patch (a setting). */
+  labReadout?: boolean;
 }
 
 function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
@@ -32,6 +37,16 @@ function swatch(hex: string, label: string): HTMLElement {
   s.style.background = hex;
   s.title = label;
   return s;
+}
+
+function recipeChip(pigment: string, count: number): HTMLElement {
+  const chip = el('span', 'recipe-chip');
+  const hex = srgbToHex(mixSrgb([{ pigment, count: 1 }]));
+  const dot = el('span', 'tube-paint small');
+  dot.style.background = hex;
+  dot.append(glyphSvg(pigment, inkOn(hex)));
+  chip.append(dot, document.createTextNode(count + ' ' + getPigment(pigment).name));
+  return chip;
 }
 
 function recipeText(recipe: Record<string, number>): string {
@@ -136,30 +151,30 @@ export function renderResults(root: HTMLElement, game: GameState, opts: ResultsO
 
   const table = el('table', 'breakdown');
   const hr = el('tr');
-  for (const h of ['Patch', 'Your mix', 'Target', 'Score', 'Rating', 'Recipe']) hr.append(el('th', undefined, h));
+  for (const h of ['#', 'Mix · target', 'Score', 'Recipe']) hr.append(el('th', undefined, h));
   table.append(hr);
   game.applied.forEach((a, i) => {
     const patch = game.painting.patches[i];
     const tr = el('tr', 'complete-row');
-    const mine = el('td');
-    mine.append(swatch(a!.hex, 'Your mix'));
-    const target = el('td');
-    target.append(swatch(patch.target.hex, 'Target'));
+    const colors = el('td', 'colors');
+    colors.append(swatch(a!.hex, 'Your mix'), swatch(patch.target.hex, 'Target'));
     const bonus = a!.result.bonus > 0 ? ' (+' + a!.result.bonus + ')' : '';
     const recipe = el('td', 'recipe');
-    const targetRecipe: Record<string, number> = {};
-    for (const d of patch.target.recipe) targetRecipe[d.pigment] = d.count;
-    recipe.append(el('div', undefined, recipeText(targetRecipe)));
+    const list = el('div', 'recipe-list');
+    list.setAttribute('aria-label', 'Recipe: ' + recipeText(Object.fromEntries(patch.target.recipe.map((d) => [d.pigment, d.count]))));
+    for (const d of patch.target.recipe) list.append(recipeChip(d.pigment, d.count));
+    recipe.append(list);
     const used = Object.values(a!.mix).reduce((s, n) => s + n, 0);
     recipe.append(el('div', 'recipe-used', 'You used ' + used + ' dab' + (used === 1 ? '' : 's') + ': ' + recipeText(a!.mix)));
-    tr.append(
-      el('td', undefined, String(i + 1)),
-      mine,
-      target,
-      el('td', 'patch-score', a!.result.score.toFixed(1) + '%' + bonus),
-      el('td', undefined, a!.result.visibility ?? visibilityOf(a!.result.deltaE)),
-      recipe,
-    );
+    const scoreCell = el('td', 'patch-score', a!.result.score.toFixed(1) + '%' + bonus);
+    scoreCell.append(el('div', 'rating', a!.result.visibility ?? visibilityOf(a!.result.deltaE)));
+    if (opts.labReadout) {
+      const m = mixLab(a!.mix);
+      const t = patch.target.lab;
+      const f = (v: number) => (v >= 0 ? '+' : '−') + Math.abs(v).toFixed(1);
+      scoreCell.append(el('div', 'lab-readout', 'ΔE ' + a!.result.deltaE.toFixed(2) + ' · ΔL ' + f(m.L - t.L) + ' Δa ' + f(m.a - t.a) + ' Δb ' + f(m.b - t.b)));
+    }
+    tr.append(el('td', undefined, String(i + 1)), colors, scoreCell, recipe);
     table.append(tr);
   });
   const bd = el('div', 'breakdown-wrap');
@@ -167,7 +182,7 @@ export function renderResults(root: HTMLElement, game: GameState, opts: ResultsO
   root.append(bd);
 
   // Share
-  const nudgesUsed = opts.isPractice ? 0 : (opts.meta?.dailies[opts.date]?.nudges ?? 0);
+  const nudgesUsed = Math.max(game.nudgesUsed, opts.isPractice ? 0 : (opts.meta?.dailies[opts.date]?.nudges ?? 0));
   const text = shareText({ date: opts.isPractice ? undefined : opts.date, score, patchScores, nudgesUsed });
   const share = el('div', 'share');
   const shareBtn = el('button', 'btn btn-primary', 'Share');
@@ -192,35 +207,7 @@ export function renderResults(root: HTMLElement, game: GameState, opts: ResultsO
   root.append(share);
 
   if (!opts.isPractice && opts.meta) {
-    const st = opts.meta.stats;
-    const box = el('div', 'stats');
-    box.append(el('h3', undefined, 'Your stats'));
-    const grid = el('div', 'stats-grid');
-    const item = (label: string, value: string) => {
-      const d = el('div', 'stat');
-      d.append(el('div', 'stat-value', value), el('div', 'stat-label', label));
-      return d;
-    };
-    grid.append(
-      item('Played', String(st.gamesPlayed)),
-      item('Streak', String(currentStreak(st, streakReferenceDate(opts.date)))),
-      item('Best streak', String(st.bestStreak)),
-      item('Average', averageScore(st).toFixed(1) + '%'),
-    );
-    box.append(grid);
-    const hist = el('div', 'histogram');
-    hist.setAttribute('aria-label', 'Score histogram');
-    const max = Math.max(1, ...st.histogram);
-    st.histogram.forEach((n, i) => {
-      const col = el('div', 'hist-col');
-      const bar = el('div', 'hist-bar');
-      bar.style.height = Math.round((n / max) * 48) + 2 + 'px';
-      if (histogramBucket(score) === i) bar.classList.add('today');
-      col.append(el('span', 'hist-n', n > 0 ? String(n) : ''), bar, el('span', 'hist-label', String(i * 10)));
-      hist.append(col);
-    });
-    box.append(hist);
-    root.append(box);
+    root.append(statsBlock(opts.meta, opts.date, score));
     root.append(el('p', 'results-note', lockedNote(opts.date)));
   }
 

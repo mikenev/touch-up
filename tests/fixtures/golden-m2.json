@@ -2,64 +2,64 @@
   {
     "key": "daily:2026-12-14",
     "theme": "coast",
-    "json": "7560aa5d",
-    "pixels": "7e2ad3b1",
-    "repaired": "aa2e4ce3"
+    "json": "95c2ac3a",
+    "pixels": "f4725a03",
+    "repaired": "451f2e1c"
   },
   {
     "key": "daily:2026-12-15",
     "theme": "desert-dusk",
-    "json": "ea20d40f",
-    "pixels": "cc1bf041",
-    "repaired": "6010af5d"
+    "json": "3cd50c76",
+    "pixels": "4940d27e",
+    "repaired": "eb399139"
   },
   {
     "key": "daily:2026-12-16",
     "theme": "forest",
-    "json": "e73f5f01",
-    "pixels": "c9cd4b99",
-    "repaired": "3febe631"
+    "json": "ce65159e",
+    "pixels": "e43ae0f7",
+    "repaired": "40b1813a"
   },
   {
     "key": "daily:2026-12-17",
     "theme": "city-night",
-    "json": "077ab8bd",
-    "pixels": "825caafc",
-    "repaired": "ccacc7b3"
+    "json": "5c424f12",
+    "pixels": "44c1ec92",
+    "repaired": "295509e2"
   },
   {
     "key": "daily:2026-12-18",
     "theme": "abstract-blocks",
-    "json": "9b5b0f1f",
-    "pixels": "735bd9ba",
-    "repaired": "97b78af8"
+    "json": "c2a127d6",
+    "pixels": "684d744a",
+    "repaired": "2c55f515"
   },
   {
     "key": "daily:2026-12-19",
     "theme": "coast",
-    "json": "b4758fff",
-    "pixels": "6952a524",
-    "repaired": "12f8dd9e"
+    "json": "41b22e31",
+    "pixels": "8793e70a",
+    "repaired": "79be083b"
   },
   {
     "key": "daily:2026-12-20",
     "theme": "forest",
-    "json": "4ffd3aba",
-    "pixels": "c2860733",
-    "repaired": "40695a1c"
+    "json": "e29b0167",
+    "pixels": "3fe0344e",
+    "repaired": "ff459d31"
   },
   {
     "key": "daily:2027-03-01",
     "theme": "coast",
-    "json": "14460d33",
-    "pixels": "e1ce88bf",
-    "repaired": "034e5b3b"
+    "json": "13cfbe01",
+    "pixels": "9919380a",
+    "repaired": "a4121e67"
   },
   {
     "key": "practice:golden:8",
-    "theme": "desert-dusk",
-    "json": "133b52b8",
-    "pixels": "bc0696db",
-    "repaired": "eefd0cf5"
+    "theme": "abstract-blocks",
+    "json": "1df0ccaf",
+    "pixels": "9828089c",
+    "repaired": "4e954072"
   }
 ]
