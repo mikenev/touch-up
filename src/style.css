@@ -306,3 +306,7 @@ table.breakdown .rating { font-weight: 400; font-size: 12px; color: var(--muted)
   .knife, .splat, .sparkle { display: none !important; }
 }
 
+table.breakdown .lab-readout { white-space: normal; font-weight: 400; }
+@media (max-width: 520px) {
+  table.breakdown .lab-readout { font-size: 11px; }
+}

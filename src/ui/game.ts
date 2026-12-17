@@ -149,6 +149,7 @@ left.append(result);
 const right = el('section', 'palette-col');
 const palette = el('div', 'palette');
 const mixSwatch = el('div', 'mix-swatch');
+mixSwatch.setAttribute('role', 'img');
 mixSwatch.setAttribute('aria-label', 'Mixed paint');
 const mixInfo = el('div', 'mix-info');
 const knife = el('span', 'knife');
