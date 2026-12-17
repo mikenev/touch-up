@@ -116,7 +116,7 @@ async function run(profile) {
       const layout = await page.evaluate(() => {
         const p = document.querySelector('.stage').getBoundingClientRect();
         const q = document.querySelector('.palette-col').getBoundingClientRect();
-        const small = [...document.querySelectorAll('button, .badge')].filter((b) => {
+        const small = [...document.querySelectorAll('button, .badge')].filter((b) => b.getClientRects().length > 0).filter((b) => {
         const hit = b.classList.contains('badge') ? b.querySelector ? null : null : null;
         void hit;
           const r = b.getBoundingClientRect();
@@ -167,17 +167,21 @@ async function run(profile) {
         check(tag + 'patch ' + (i + 1) + ': no % while mixing', (await scoreText(page)) === null);
         if (touch) await clickButton(page, profile, '.btn-primary');
         else await page.keyboard.press('Enter');
-        await page.waitForSelector('.result-score');
-        const s = parseFloat(await scoreText(page));
+        await page.waitForSelector('.result-score').catch(() => {});
+        // Let the 600 ms fill-in wipe finish (the last patch then shows the results).
+        await page.waitForFunction(() => !document.querySelector('.stage[data-wiping]'));
+        const s = i < painting.patches.length - 1 ? parseFloat(await scoreText(page)) : parseFloat(await page.$eval('.complete-row:last-child .patch-score', (e) => e.textContent));
         scores.push(s);
         // The patch is filled with the player's mix.
         const p = painting.patches[i];
+        if (i === painting.patches.length - 1) continue; // results screen replaces the painting
         const px = await centerOfPixel(page, p.x, p.y + 3);
         const mixHex = await page.$eval('.result-swatches .mini-swatch', (e) => getComputedStyle(e).backgroundColor);
         const m = /rgb\((\d+), (\d+), (\d+)\)/.exec(mixHex).slice(1).map(Number);
         check(tag + 'patch ' + (i + 1) + ': filled with the mix after Apply', px.every((v, k) => v === m[k]), px + ' vs ' + m);
         // Applied patch ignores further applies; the palette is kept for the next patch.
       }
+      await page.waitForSelector('.complete:not([hidden])');
       check(tag + 'recipe run: every patch >= 99', scores.every((s) => s >= 99), scores.join(', '));
       check(tag + 'day complete after 5 applies', (await page.$eval('.complete', (e) => !e.hidden)) && /5\/5 patches/.test(await text(page, '.sub')));
       check(tag + 'completion shows the daily score', /100\.0%/.test(await text(page, '.complete-score')), await text(page, '.complete-score'));
@@ -201,6 +205,7 @@ async function run(profile) {
         else await page.keyboard.press('Enter');
         await page.waitForFunction(() => document.querySelectorAll('.badge.done').length > 0);
       }
+      await page.waitForSelector('.complete:not([hidden])');
       const scores = await page.$$eval('.complete-row .patch-score', (els) => els.map((e) => parseFloat(e.textContent)));
       check(tag + 'bad run completes the day', (await page.$eval('.complete', (e) => !e.hidden)) && scores.length === 5, scores.join(', '));
       check(tag + 'bad run scores low', scores.every((s) => s < 80), scores.join(', '));
