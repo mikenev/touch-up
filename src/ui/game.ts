@@ -328,6 +328,8 @@ function apply(): void {
   const out = applyMix(game, applyArmed);
   if (out.ok) {
     disarm();
+    // Start the next patch from an empty palette.
+    clearDabs(game);
     saveGame(game, storageKey);
     updateAll();
     return;
@@ -438,7 +440,6 @@ window.addEventListener('keydown', (e) => {
   }
   if (e.repeat) return;
   if (key === 'Enter') {
-    if ((e.target as HTMLElement).tagName === 'BUTTON' && (e.target as HTMLElement) !== applyBtn) return;
     e.preventDefault();
     apply();
     return;
